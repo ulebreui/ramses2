@@ -270,6 +270,17 @@ module amr_commons
      real(kind=8),dimension(1:MAXREGION)::length_z=1.d10
      real(kind=8),dimension(1:MAXREGION)::exp_region=2.0
 
+     ! Dense core collapse (INIT=COLLAPSE, RAMSES_ISM bb_test)
+     real(kind=8)::mass_c=1.0d0            ! Core mass [Msun]
+     real(kind=8)::alpha_dense_core=0.5d0  ! E_th/E_grav
+     real(kind=8)::beta_dense_core=0.0d0   ! E_rot/E_grav
+     real(kind=8)::crit=0.0d0              ! 1/mu
+     real(kind=8)::delta_rho=0.0d0         ! m=2 perturbation amplitude
+     real(kind=8)::contrast=100.0d0        ! Core/ambient density contrast
+     real(kind=8)::theta_mag=0.0d0         ! Angle (deg) between rotation axis and B
+     real(kind=8)::Mach=0.0d0              ! Turbulent Mach number (reads init_turb.data)
+
+
      ! Initial conditions hydro variables
      real(kind=8),dimension(1:MAXREGION)::d_region=0.
      real(kind=8),dimension(1:MAXREGION)::u_region=0.
@@ -484,6 +495,7 @@ module amr_commons
 
      ! Black hole parameters
      integer::accretion_type = 0 ! 0: None, 1: Bondi
+     real(kind=8)::c_acc = 1.0d0 ! Fraction of the excess above threshold accreted per step (accretion_type=3)
      real(kind=8)::acc_sink_boost = 1.0d0 ! Boost for bondi accretion
      logical::bondi_use_vrel = .true. ! Whether to use the relative sink velocity for BHL accretion
      real(kind=8)::eddington_cap = -1 ! Factor of Eddington rate to cap accretion at

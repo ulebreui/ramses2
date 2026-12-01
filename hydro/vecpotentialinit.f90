@@ -5,6 +5,7 @@
 subroutine vecpotentialinit(r,g,x,A,idim,nn)
   use amr_parameters, only: ndim, nvector
   use amr_commons, only: run_t, global_t
+  use constants, only: M_sun
   implicit none
   type(run_t)::r
   type(global_t)::g
@@ -27,7 +28,11 @@ subroutine vecpotentialinit(r,g,x,A,idim,nn)
 #define CR_LOOP 8
 #define BELTRAMI 9
 #define CPAW 12
-
+#define COLLAPSE_ISM 13
+#if INIT==COLLAPSE_ISM
+  real(kind=8)::xx,yy,rc2,f,r0,d0,cs2,B0,dB,mass_c_cu,pi
+  real(kind=8)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v,scale_m
+#endif
   integer::i
 #if INIT==LOOP
   real(kind=8)::R0, A0, xx, yy
@@ -150,5 +155,32 @@ subroutine vecpotentialinit(r,g,x,A,idim,nn)
      if(idim==3)A(i) = B0/kx*cos(kx*x(i,1))
   end do
 #endif
+
+#if INIT==COLLAPSE_ISM
+  ! A = A_phi e_phi: Bz = dB for rc<r0, 0 outside (ambient field is C_ave)
+  pi=acos(-1.0d0)
+  call units(r,g,scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
+  scale_m=scale_d*scale_l**3
+  mass_c_cu=r%mass_c*(M_sun/scale_m)
+  cs2=r%eos_T2/scale_T2
+  r0=2.0d0*r%alpha_dense_core*mass_c_cu/(5.0d0*cs2)
+  d0=3.0d0*mass_c_cu/(4.0d0*pi*r0**3)
+  B0=sqrt(4.0d0*pi/5.0d0)/0.53d0*r%crit*d0*r0
+  dB=B0*(1.0d0-r%contrast**(-2.0d0/3.0d0))
+  do i=1,nn
+     xx=x(i,1)-0.5d0*r%box_size(1)
+     yy=x(i,2)-0.5d0*r%box_size(2)
+     rc2=xx**2+yy**2
+     if(rc2<=r0**2)then
+        f=0.5d0*dB
+     else
+        f=0.5d0*dB*r0**2/rc2
+     endif
+     if(idim==1)A(i)=-f*yy
+     if(idim==2)A(i)= f*xx
+     if(idim==3)A(i)=0.0d0
+  end do
+#endif
+
 
 end subroutine vecpotentialinit

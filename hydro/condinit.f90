@@ -43,6 +43,7 @@ subroutine condinit(r,g,x,q,dx,nn)
 #define ALFVENWAVE 10
 #define COLLAPSE 11
 #define CPAW 12
+#define COLLAPSE_ISM 13
 
   integer::i
   real(kind=8)::xx,yy,zz,rr,theta,pi,xcenter,ttmin,ttmax
@@ -88,6 +89,17 @@ subroutine condinit(r,g,x,q,dx,nn)
   real(kind=8),parameter::Mach=0.0d0
   real(kind=8),parameter::T_eos=10.0d0
   real(kind=8),parameter::mu_gas=2.31d0
+#elif INIT==COLLAPSE_ISM
+  real(kind=8)::x0,y0,z0,rs,phi
+  real(kind=8)::r0,d0,cs2,omega0,B0,mass_c_cu,scale_m
+  real(kind=8)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
+  real(kind=8)::th,ct,st,xr,yr,xi,yi,zi,vx,vy,vz,vrms,v2sum
+  real(kind=8),dimension(1:3)::vt,vsum
+  integer::ii,jj,kk,it,jt,kt,nt,nin
+  real(kind=8),dimension(1:4)::idum   ! ind, seed1, seed2, seed3 (reals, as in RAMSES_ISM)
+  real(kind=8),dimension(:,:,:,:),allocatable,save::vturb
+  real(kind=8),dimension(1:3),save::vmean=0.0d0
+  real(kind=8),save::vfac=0.0d0
 #else
   ! Call built-in initial condition generator
   call region_condinit(r,g,x,q,dx,nn)
@@ -433,6 +445,98 @@ subroutine condinit(r,g,x,q,dx,nn)
 #endif
   end do
 #endif
+
+
+#if INIT==COLLAPSE_ISM
+  ! RAMSES_ISM bb_test: uniform sphere, solid body rotation, B along z
+  call units(r,g,scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
+  scale_m=scale_d*scale_l**3
+  if(abs(factG_in_cgs*scale_d*scale_t**2-1.0d0)>1d-2)then
+     write(*,*)'COLLAPSE_ISM requires units with G=1'
+     stop
+  endif
+  mass_c_cu=r%mass_c*(M_sun/scale_m)
+  cs2=r%eos_T2/scale_T2                              ! c_s^2 in code units (eos_T2 = T/mu)
+  r0=2.0d0*r%alpha_dense_core*mass_c_cu/(5.0d0*cs2)  ! = RAMSES_ISM r0 (G=1)
+  d0=3.0d0*mass_c_cu/(4.0d0*pi*r0**3)
+  omega0=sqrt(r%beta_dense_core*4.0d0*pi*d0)
+  B0=sqrt(4.0d0*pi/5.0d0)/0.53d0*r%crit*d0*r0
+#ifdef MHD
+  r%A_ave=0.0d0
+  r%B_ave=0.0d0
+  r%C_ave=B0/r%contrast**(2.0d0/3.0d0)   ! ambient; core excess from vecpotentialinit
+#endif
+  x0=0.5d0*r%box_size(1)
+  y0=0.5d0*r%box_size(2)
+  z0=0.5d0*r%box_size(3)
+  th=r%theta_mag*pi/180.0d0
+  ct=cos(th)
+  st=sin(th)
+
+  ! Read the turbulent velocity field once (format of RAMSES_ISM init_turb.data)
+  if(r%Mach>0.0d0.and..not.allocated(vturb))then
+     open(20,file='init_turb.data',form='formatted',status='old')
+     read(20,*)nt,idum(1:4)
+     allocate(vturb(1:3,1:nt,1:nt,1:nt))
+     vsum=0.0d0
+     v2sum=0.0d0
+     nin=0
+     do kk=1,nt
+        do jj=1,nt
+           do ii=1,nt
+              read(20,*)xi,yi,zi,vx,vy,vz
+              vturb(1:3,ii,jj,kk)=(/vx,vy,vz/)
+              xi=r%box_size(1)*((ii-0.5d0)/nt)-x0
+              yi=r%box_size(2)*((jj-0.5d0)/nt)-y0
+              zi=r%box_size(3)*((kk-0.5d0)/nt)-z0
+              if(sqrt(xi**2+yi**2+zi**2)<=r0)then
+                 vsum=vsum+vturb(1:3,ii,jj,kk)
+                 v2sum=v2sum+sum(vturb(1:3,ii,jj,kk)**2)
+                 nin=nin+1
+              endif
+           end do
+        end do
+     end do
+     close(20)
+     vmean=vsum/dble(nin)
+     vrms=sqrt(v2sum/dble(nin)-sum(vmean)**2)   ! same estimator as RAMSES_ISM
+     vfac=r%Mach*sqrt(cs2)/vrms
+     if(g%myid==1)write(*,'(" COLLAPSE_ISM: init_turb.data n=",I0,", v_rms=",ES12.5,", factor=",ES12.5)')nt,vrms,vfac
+  endif
+
+  do i=1,nn
+     xx=x(i,1)-x0
+     yy=x(i,2)-y0
+     zz=x(i,3)-z0
+     rs=sqrt(xx**2+yy**2+zz**2)
+     ! Coordinates in the frame of the rotation axis (rot_M of RAMSES_ISM)
+     xr=ct*xx-st*zz
+     yr=yy
+     vt=0.0d0
+     if(r%Mach>0.0d0)then
+        nt=size(vturb,2)
+        it=min(max(int(x(i,1)/r%box_size(1)*nt)+1,1),nt)
+        jt=min(max(int(x(i,2)/r%box_size(2)*nt)+1,1),nt)
+        kt=min(max(int(x(i,3)/r%box_size(3)*nt)+1,1),nt)
+        vt=vfac*(vturb(1:3,it,jt,kt)-vmean)
+     endif
+     if(rs<=r0)then
+        phi=0.0d0
+        if(xr**2+yr**2>0.0d0)phi=atan2(yr,xr)
+        q(i,1)=d0*(1.0d0+r%delta_rho*cos(2.0d0*phi))
+        ! rot_invM . omega0*(yr,-xr,0)
+        q(i,2)=vt(1)+ct*omega0*yr
+        q(i,3)=vt(2)-omega0*xr
+        q(i,4)=vt(3)-st*omega0*yr
+     else
+        q(i,1)=d0/r%contrast
+        q(i,2:4)=vt(1:3)
+     endif
+     q(i,5)=q(i,1)*cs2
+  end do
+#endif
+
+
 
   ! Compute entropy if needed
   if(r%entropy)then

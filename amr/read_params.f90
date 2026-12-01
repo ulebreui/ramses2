@@ -215,6 +215,19 @@ subroutine m_read_params(pst)
   real(kind=8),dimension(1:MAXREGION)::length_z=1.E10
   real(kind=8),dimension(1:MAXREGION)::exp_region=2.0
 
+
+  ! Dense core collapse (INIT=COLLAPSE, RAMSES_ISM bb_test)
+  real(kind=8)::mass_c=1.0d0            ! Core mass [Msun]
+  real(kind=8)::alpha_dense_core=0.5d0  ! E_th/E_grav
+  real(kind=8)::beta_dense_core=0.0d0   ! E_rot/E_grav
+  real(kind=8)::crit=0.0d0              ! 1/mu
+  real(kind=8)::delta_rho=0.0d0         ! m=2 perturbation amplitude
+  real(kind=8)::contrast=100.0d0        ! Core/ambient density contrast
+  real(kind=8)::theta_mag=0.0d0
+  real(kind=8)::Mach=0.0d0
+  real(kind=8)::r0_box=0.0d0   ! >0: boxlen = r0_box*r0 (COLLAPSE_ISM)
+
+
   ! Initial condition files for each level
   logical::multiple=.false.
   character(LEN=20)::filetype='ascii'
@@ -552,6 +565,7 @@ subroutine m_read_params(pst)
 
   ! Sink accretion parameters
   integer::accretion_type = 0 ! 0: None, 1: Bondi, 2: Flux
+  real(kind=8)::c_acc = 1.0d0 ! Fraction of the excess accreted per step (accretion_type=3)
   real(kind=8)::acc_sink_boost = 1.0d0 ! Boost for bondi accretion
   logical::bondi_use_vrel = .true. ! Whether to use the relative sink velocity for BHL accretion
   real(kind=8)::eddington_cap = -1 ! Factor of Eddington rate to cap accretion at
@@ -655,6 +669,7 @@ subroutine m_read_params(pst)
        & ,x_center,y_center,z_center,aexp_ini,delta_ini,omega_b,omega_m,omega_l,h0 &
        & ,length_x,length_y,length_z,exp_region,boxlen_ini &
        & ,ic_scale_l,ic_scale_v,ic_scale_m &
+       & ,mass_c,alpha_dense_core,beta_dense_core,crit,delta_rho,contrast,theta_mag,Mach,r0_box &
 #if NENER>0
        & ,prad_region &
 #endif
@@ -755,7 +770,7 @@ subroutine m_read_params(pst)
        & ,sink_nstar_frac,sink_mseed,sink_delta_tout &
        & ,sink_form,sink_merge,verbose_sink,sink_dump,drag_sink,nstep_per_sink
   ! Black Hole accretion parameters
-  namelist/sink_accretion_params/accretion_type,acc_sink_boost,bondi_use_vrel,use_rho_inf &
+  namelist/sink_accretion_params/accretion_type,c_acc,acc_sink_boost,bondi_use_vrel,use_rho_inf &
        & ,eddington_cap,sink_b_spline_order,bondi_use_gas_mass,use_bondi_lambda &
        & ,t_start_black_hole,use_local_bondi_rate,static_sink &
        & ,sink_fix_mass,eddington_floor,mass_weighting,momentum_conserving &
@@ -1685,6 +1700,17 @@ subroutine m_read_params(pst)
      endif
   end do
 
+   if(c_acc<=0.0d0.or.c_acc>1.0d0)then
+      write(*,*)'Error: c_acc must be in ]0,1]'
+      nml_ok=.false.
+   endif
+#ifdef _CUDA
+  if(sink.and.accretion_type==3.and.c_acc/=1.0d0)then
+     write(*,*)'Error: c_acc/=1 is not supported on GPU'
+     nml_ok=.false.
+  endif
+#endif
+
   if(.not. nml_ok)then
      write(*,*)'Too many errors in the namelist'
      write(*,*)'Aborting...'
@@ -1758,6 +1784,16 @@ subroutine m_read_params(pst)
   s%r%dust_gyro_factor=dust_gyro_factor
   s%r%analytic_dust_force=analytic_dust_force
   s%r%nexpand=nexpand
+
+#define COLLAPSE_ISM 13
+#if INIT==COLLAPSE_ISM
+  ! Box size from the core radius, as calc_boxlen in RAMSES_ISM
+  if(r0_box>0.0d0)then
+     boxlen=r0_box*2.0d0*alpha_dense_core*factG_in_cgs*mass_c*M_sun*mH &
+          & /(5.0d0*kB*eos_T2)/units_length
+     write(*,'(" COLLAPSE_ISM: r0 = ",ES13.6,", boxlen = ",ES13.6," (code units)")')boxlen/r0_box,boxlen
+  endif
+#endif
   s%r%boxlen=boxlen
 
   s%r%gravity_test=gravity_test
@@ -1959,11 +1995,24 @@ subroutine m_read_params(pst)
   s%r%aexp_ini=aexp_ini
   s%r%delta_ini=delta_ini
   s%r%omega_b=omega_b
+
+  s%r%mass_c=mass_c
+  s%r%alpha_dense_core=alpha_dense_core
+  s%r%beta_dense_core=beta_dense_core
+  s%r%crit=crit
+  s%r%delta_rho=delta_rho
+  s%r%contrast=contrast
+  s%r%theta_mag=theta_mag
+  s%r%Mach=Mach
+
+
   s%r%boxlen_ini=boxlen_ini
   s%r%omega_m=omega_m
   s%r%omega_l=omega_l
   s%r%h0=h0
   s%r%ic_scale_m=ic_scale_m
+
+
 
   s%r%nregion=nregion
   s%r%region_type=region_type
@@ -2190,6 +2239,7 @@ subroutine m_read_params(pst)
   s%r%drag_sink=drag_sink
 
   s%r%accretion_type = accretion_type
+  s%r%c_acc = c_acc
   s%r%acc_sink_boost = acc_sink_boost
   s%r%bondi_use_vrel = bondi_use_vrel
   s%r%eddington_cap = eddington_cap
