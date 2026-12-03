@@ -328,7 +328,7 @@ VPATH = $(PATCH):$(GPU_PATH):$(METAL_PATH):../feedback:../sink:../star:../coolin
 MODOBJ = color_module.o amr_parameters.o hydro_parameters.o rt_parameters.o cr_parameters.o oct_commons.o \
 	 hash.o pm_parameters.o pm_commons.o hilbert.o domain_hilbert.o \
 	 hydro_commons.o rt_commons.o cr_commons.o amr_commons.o poisson_parameters.o rngstream.o \
-	 constants.o cooling_module.o cooling_module_ism.o init_cooling.o \
+	 constants.o cooling_module.o cooling_module_ism.o init_cooling.o nimhd_ionisation.o nimhd_ambipolar.o \
 	 coolrates_module.o \
 	 collisional_ionization_module.o recombination_module.o \
 	 cosmic_ray_ionization_module.o photoionization_UVB_module.o dust_recombination_module.o \

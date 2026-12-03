@@ -180,6 +180,24 @@ module amr_commons
      character(LEN=10)::nimhd_solver='unsplit'      ! Non-ideal MHD solver: unsplit, explicit, sts
      character(LEN=10)::nimhd_split='strang'        ! Operator splitting: strang or godunov
      logical::nimhd_composite=.false.               ! All levels diffused together (nsubcycle=1)
+
+     ! Ambipolar diffusion in the unsplit CPU solver (RAMSES_ISM, &NONIDEALMHD_PARAMS)
+     integer::nambipolar=0                          ! 1: ambipolar diffusion on
+     integer::ntestDADM=2                           ! 1: C-shock coefficient, 2: self-consistent ionisation
+     real(kind=8)::gammaAD=1.0d0                    ! Drag coefficient (ntestDADM=1)
+     real(kind=8)::rhoi0=1.0d0                      ! Ion density (ntestDADM=1)
+     real(kind=8)::coefad=0.1d0                     ! Safety factor of the AD time step
+     integer::nminitimestep=0                       ! 1: AD time step >= coefalfven*dt_hydro
+     real(kind=8)::coefalfven=1.d-10                ! Threshold coefficient
+     real(kind=8)::rho_threshold=1.d-10             ! Density floor for the coefficient (code units)
+     real(kind=8)::mu_gas=2.31d0                    ! Mean molecular weight for T = mu*T2
+     logical::self_consistent_ionis=.false.         ! Charges from the equilibrium solver
+     real(kind=8)::plaw_mrn=3.5d0                   ! MRN power law
+     real(kind=8)::grainsize_min_ion=5d-7           ! Min grain size (cm)
+     real(kind=8)::grainsize_max_ion=250d-7         ! Max grain size (cm)
+     real(kind=8)::zeta_ionis_default=5d-17         ! CR ionisation rate (s-1)
+     real(kind=8)::epsilon_ionis=1d-6               ! Tolerance of the charge solver
+
      real(kind=8),dimension(1:nener+1)::gamma_rad=1.33333333334d0
      logical ::induction=.false.
      logical ::entropy=.false.

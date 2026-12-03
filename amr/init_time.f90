@@ -20,7 +20,7 @@ recursive subroutine r_init_time(pst)
      call r_init_time(pst%pLower)
      call mdl_get_reply(pst%s%mdl,rID,0)
   else
-     call init_time(pst%s%mdl,pst%s%r,pst%s%g,pst%s%m,pst%s%cool,pst%s%tables,pst%s%SED)
+     call init_time(pst%s%mdl,pst%s%r,pst%s%g,pst%s%m,pst%s%cool,pst%s%tables,pst%s%SED,pst%s%nimhd)
   endif
 
 end subroutine r_init_time
@@ -28,7 +28,7 @@ end subroutine r_init_time
 !###########################################################
 !###########################################################
 !###########################################################
-  subroutine init_time(mdl,r,g,m,c,tables,sed)
+  subroutine init_time(mdl,r,g,m,c,tables,sed,nimhd)
   use mdl_module
   use amr_parameters, only: n_frw
   use amr_commons, only: run_t,global_t,mesh_t
@@ -38,6 +38,7 @@ end subroutine r_init_time
   use update_cr_c_module, only: update_cr_vars
   use init_neq_chem_module, only: init_neq_chem
   use SED_module, only: sed_table_t, init_SED_table
+  use nimhd_ionisation, only: nimhd_t, init_nimhd
   implicit none
   type(mdl_t)::mdl
   type(run_t)::r
@@ -46,6 +47,7 @@ end subroutine r_init_time
   type(cooling_t)::c
   type(sed_table_t)::sed
   type(neq_cooling_t)::tables
+  type(nimhd_t)::nimhd
 
   ! Local variables
   integer::i
@@ -109,6 +111,22 @@ end subroutine r_init_time
      call set_table(c,dble(g%aexp))
   endif
 
+    ! Initialize ambipolar diffusion (self-consistent ionisation)
+  if(r%nambipolar==1)then
+     nimhd%ntestDADM=r%ntestDADM
+     nimhd%gammaAD=r%gammaAD
+     nimhd%rhoi0=r%rhoi0
+     nimhd%rho_threshold=r%rho_threshold
+     nimhd%mu_gas=r%mu_gas
+     nimhd%self_consistent_ionis=r%self_consistent_ionis
+     nimhd%plaw_mrn=r%plaw_mrn
+     nimhd%grainsize_min_ion=r%grainsize_min_ion
+     nimhd%grainsize_max_ion=r%grainsize_max_ion
+     nimhd%zeta_ionis_default=r%zeta_ionis_default
+     nimhd%epsilon_ionis=r%epsilon_ionis
+     call init_nimhd(nimhd,r%units_density,r%units_length,r%units_time)
+  endif
+  
   ! Initialize non-equilibrium chemistry model
   if(r%neq_chem)then
      call init_neq_chem(r,g,tables)

@@ -7,6 +7,7 @@ module ramses_commons
   use cooling_module, only: cooling_t
   use coolrates_module, only: neq_cooling_t
   use SED_module, only: sed_table_t
+  use nimhd_ionisation, only: nimhd_t
 
   type ramses_t
 
@@ -27,6 +28,7 @@ module ramses_commons
      type(cooling_t)::cool
      type(neq_cooling_t)::tables
      type(sed_table_t)::SED
+     type(nimhd_t)::nimhd
      type(hydro_params_t)::h_params
      type(mdl_t),pointer::mdl => null()
 

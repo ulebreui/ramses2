@@ -8,6 +8,7 @@ module courant_fine_module
 
   type :: out_courant_fine_t
      real(kind=8)::mass,ekin,eint,emag,dt
+     real(kind=8)::dt_ad=1d36       ! Ambipolar diffusion time step (nambipolar=1)
   end type out_courant_fine_t
 
 contains
@@ -37,6 +38,7 @@ recursive subroutine r_courant_fine(pst,ilevel,input_size,output,output_size)
      output%eint=output%eint+next_output%eint
      output%emag=output%emag+next_output%emag
      output%dt=MIN(output%dt,next_output%dt)
+     output%dt_ad=MIN(output%dt_ad,next_output%dt_ad)
   else
 #ifdef _CUDA
 !     call gpu_cmpdt(pst%s,ilevel,output%mass,output%ekin,output%eint,output%emag,output%dt)
@@ -45,7 +47,7 @@ recursive subroutine r_courant_fine(pst,ilevel,input_size,output,output_size)
 #elif defined(_METAL)
      call metal_cmpdt(pst%s,ilevel,output%mass,output%ekin,output%eint,output%emag,output%dt)
 #else
-     call courant_fine(pst%s%r,pst%s%g,pst%s%m,ilevel,output%mass,output%ekin,output%eint,output%emag,output%dt)
+     call courant_fine(pst%s%r,pst%s%g,pst%s%m,pst%s%nimhd,ilevel,output%mass,output%ekin,output%eint,output%emag,output%dt,output%dt_ad)
 #endif
   endif
 
@@ -54,14 +56,18 @@ end subroutine r_courant_fine
 !###########################################################
 !###########################################################
 !###########################################################
-subroutine courant_fine(r,g,m,ilevel,mass,ekin,eint,emag,dt)
+subroutine courant_fine(r,g,m,nimhd,ilevel,mass,ekin,eint,emag,dt,dt_ad)
   use amr_parameters, only: nvector, ndim, twotondim
   use hydro_parameters, only: nvar, nener
   use amr_commons, only: run_t,global_t,mesh_t
+  use nimhd_ionisation, only: nimhd_t
+  use nimhd_ambipolar, only: dt_ambip_cell
   implicit none
   type(run_t)::r
   type(global_t)::g
   type(mesh_t)::m
+  type(nimhd_t)::nimhd
+  real(kind=8)::dt_ad,rho_ad,p_ad,b2_ad
   integer::ilevel
   real(kind=8)::mass,ekin,eint,emag,dt
   !----------------------------------------------------------------------
@@ -85,11 +91,11 @@ subroutine courant_fine(r,g,m,ilevel,mass,ekin,eint,emag,dt)
   eint=0.0D0
   emag=0.0D0
   dt=dx/r%smallc
-
+  dt_ad=1d36
   if(r%induction)call reset_init(r,g,m,ilevel)
 
   ! Loop over active grids by vector sweeps
-!$OMP PARALLEL DO DEFAULT(SHARED) PRIVATE(igrid, ind, ivar, idim, uu, bb, gg, dt_lev) REDUCTION(+:mass, ekin, eint, emag) REDUCTION(MIN:dt)
+!$OMP PARALLEL DO DEFAULT(SHARED) PRIVATE(igrid, ind, ivar, idim, uu, bb, gg, dt_lev,rho_ad, p_ad, b2_ad) REDUCTION(+:mass, ekin, eint, emag) REDUCTION(MIN:dt,dt_ad)
   do igrid=m%head(ilevel),m%tail(ilevel)
 
      ! Loop over cells
@@ -151,6 +157,22 @@ subroutine courant_fine(r,g,m,ilevel,mass,ekin,eint,emag,dt)
               eint=eint-0.125D0*(bb(idim)+bb(idim+3))**2*vol
            end do
 #endif
+
+#ifdef MHD
+           ! Ambipolar diffusion time step (RAMSES_ISM cmpdt)
+           if(r%nambipolar==1)then
+              rho_ad=max(uu(1),r%smallr)
+              b2_ad=0.0d0
+              p_ad=uu(5)
+              do idim=1,3
+                 b2_ad=b2_ad+0.25d0*(bb(idim)+bb(idim+3))**2
+                 p_ad=p_ad-0.5d0*uu(1+idim)**2/rho_ad
+              end do
+              p_ad=(r%gamma-1.0d0)*(p_ad-0.5d0*b2_ad)
+              dt_ad=min(dt_ad,dt_ambip_cell(nimhd,rho_ad,p_ad,b2_ad,dx,r%coefad))
+           endif
+#endif
+
            ! Compute CFL time-step
            call cmpdt(r,uu,bb,gg,dx,dt_lev)
            dt=min(dt,dt_lev)

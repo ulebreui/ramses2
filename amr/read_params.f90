@@ -343,6 +343,14 @@ subroutine m_read_params(pst)
   real(kind=8)::nimhd_alpha=0.5d0
   character(LEN=10)::nimhd_solver='unsplit'
   character(LEN=10)::nimhd_split='strang'
+
+  ! Ambipolar diffusion in the unsplit CPU solver (&NONIDEALMHD_PARAMS)
+  integer::nambipolar=0,ntestDADM=2,nminitimestep=0
+  real(kind=8)::gammaAD=1.0d0,rhoi0=1.0d0,coefad=0.1d0,coefalfven=1.d-10,rho_threshold=1.d-10,mu_gas=2.31d0
+  logical::self_consistent_ionis=.false.
+  real(kind=8)::plaw_mrn=3.5d0,grainsize_min_ion=5d-7,grainsize_max_ion=250d-7
+  real(kind=8)::zeta_ionis_default=5d-17,epsilon_ionis=1d-6
+  
   real(kind=8)::smallc=1.d-10
   real(kind=8)::smallr=1.d-10
   character(LEN=10)::scheme='muscl'
@@ -803,6 +811,11 @@ subroutine m_read_params(pst)
   namelist/turb_params/turb, turb_seed, comp_frac,&
        & forcing_power_spectrum, turb_T, turb_Ndt, turb_rms, turb_min_rho
 
+  ! Ambipolar diffusion in the unsplit CPU solver (port of RAMSES_ISM)
+  namelist/nonidealmhd_params/nambipolar,ntestDADM,gammaAD,rhoi0,coefad,nminitimestep,coefalfven &
+       & ,rho_threshold,mu_gas,self_consistent_ionis,plaw_mrn,grainsize_min_ion,grainsize_max_ion &
+       & ,zeta_ionis_default,epsilon_ionis
+
   associate(s=>pst%s)
 
   !--------------------------------------------------
@@ -1136,6 +1149,9 @@ subroutine m_read_params(pst)
   rewind(1)
   read(1,NML=dust_params,END=118)
 118 continue
+  rewind(1)
+  read(1,NML=nonidealmhd_params,END=119)
+119 continue
 
   ! Compute maximum number of star, sink and tree particles
   if(nstarmax==0)then
@@ -1711,6 +1727,35 @@ subroutine m_read_params(pst)
   endif
 #endif
 
+  ! Ambipolar diffusion in the unsplit CPU solver
+  if(nambipolar==1)then
+#if !defined(MHD) || NDIM!=3
+     write(*,*)'Error: nambipolar=1 needs MHD=1 and NDIM=3'
+     nml_ok=.false.
+#endif
+#if defined(_CUDA) || defined(_METAL)
+     write(*,*)'Error: nambipolar=1 (unsplit ambipolar diffusion) is only available on CPU'
+     nml_ok=.false.
+#endif
+
+     if(ntestDADM/=1.and.ntestDADM/=2)then
+        write(*,*)'Error: ntestDADM must be 1 (C-shock) or 2 (self-consistent ionisation)'
+        nml_ok=.false.
+     endif
+     if(ntestDADM==2.and..not.self_consistent_ionis)then
+        write(*,*)'Error: ntestDADM=2 needs self_consistent_ionis=.true.'
+        nml_ok=.false.
+     endif
+     if(eta_ad>0.0d0)then
+        write(*,*)'Error: nambipolar=1 and eta_ad>0 cannot be used together'
+        nml_ok=.false.
+     endif
+     if(cosmo)then
+        write(*,*)'Error: nambipolar=1 is not available with cosmo=.true.'
+        nml_ok=.false.
+     endif
+  endif
+
   if(.not. nml_ok)then
      write(*,*)'Too many errors in the namelist'
      write(*,*)'Aborting...'
@@ -1884,6 +1929,24 @@ subroutine m_read_params(pst)
   s%r%nimhd_alpha=nimhd_alpha
   s%r%nimhd_solver=nimhd_solver
   s%r%nimhd_split=nimhd_split
+
+  ! Ambipolar diffusion in the unsplit CPU solver
+  s%r%nambipolar=nambipolar
+  s%r%ntestDADM=ntestDADM
+  s%r%gammaAD=gammaAD
+  s%r%rhoi0=rhoi0
+  s%r%coefad=coefad
+  s%r%nminitimestep=nminitimestep
+  s%r%coefalfven=coefalfven
+  s%r%rho_threshold=rho_threshold
+  s%r%mu_gas=mu_gas
+  s%r%self_consistent_ionis=self_consistent_ionis
+  s%r%plaw_mrn=plaw_mrn
+  s%r%grainsize_min_ion=grainsize_min_ion
+  s%r%grainsize_max_ion=grainsize_max_ion
+  s%r%zeta_ionis_default=zeta_ionis_default
+  s%r%epsilon_ionis=epsilon_ionis
+
   s%r%nimhd_composite=nimhd_solver/='unsplit'.and.nlevelmax>levelmin.and.all(nsubcycle(levelmin:nlevelmax-1)==1)
   s%r%gamma_rad=gamma_rad(1:nener+1)
   s%r%dual_energy=dual_energy
