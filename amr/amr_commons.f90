@@ -243,6 +243,8 @@ module amr_commons
      real(kind=8),dimension(1:MAXLEVEL)::a_refine = 1.0 ! Ellipticity (Y/X)
      real(kind=8),dimension(1:MAXLEVEL)::b_refine = 1.0 ! Ellipticity (Z/X)
      real(kind=8),dimension(1:MAXLEVEL)::jeans_refine=-1.0 ! Number of cells per Jeans length
+     logical::iso_jeans=.false.        ! Cap the temperature used in the Jeans length at Tp_jeans
+     real(kind=8)::Tp_jeans=100.0d0    ! Maximum temperature [K] for the Jeans length if iso_jeans
      real(kind=8)::var_cut_refine=-1.0 ! Threshold for variable-based refinement
      real(kind=8)::mass_cut_refine=-1.0 ! Mass threshold for particle-based refinement
      integer::ivar_refine=-1 ! Variable index for refinement

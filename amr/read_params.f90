@@ -319,6 +319,8 @@ subroutine m_read_params(pst)
   real(kind=8),dimension(1:NVAR-5-NENER)::err_grad_var=-1.0
 #endif
   real(kind=8),dimension(1:MAXLEVEL)::jeans_refine=-1.0
+  logical::iso_jeans=.false.     ! Cap the temperature used in the Jeans length at Tp_jeans
+  real(kind=8)::Tp_jeans=100.0d0 ! Maximum temperature [K] for the Jeans length if iso_jeans
 
   ! Refinement parameters for rt
 #ifdef DO_RT
@@ -711,7 +713,7 @@ subroutine m_read_params(pst)
        & ,niter_riemann,scheme,switch_llf_dmin,switch_llf_pmin,switch_solv,switch_solv_dens,smagorinsky_lilly_constant,uct_chunk_octs
   ! Grid refinement parameters
   namelist/refine_params/x_refine,y_refine,z_refine,r_refine &
-       & ,a_refine,b_refine,exp_refine,jeans_refine,mass_cut_refine &
+       & ,a_refine,b_refine,exp_refine,jeans_refine,iso_jeans,Tp_jeans,mass_cut_refine &
 #ifdef MHD
        & ,err_grad_b2,err_grad_A,err_grad_B,err_grad_C &
        & ,floor_b2,floor_A,floor_B,floor_C &
@@ -2028,6 +2030,8 @@ subroutine m_read_params(pst)
   s%r%a_refine=a_refine
   s%r%b_refine=b_refine
   s%r%jeans_refine=jeans_refine
+  s%r%iso_jeans=iso_jeans
+  s%r%Tp_jeans=Tp_jeans
   s%r%var_cut_refine=var_cut_refine
   s%r%mass_cut_refine=mass_cut_refine
   s%r%ivar_refine=ivar_refine
