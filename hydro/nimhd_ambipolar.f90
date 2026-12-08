@@ -24,10 +24,11 @@ contains
   !################################################################
   subroutine cmpambip(q,bf,emfx,emfy,emfz,dx,dt, &
        & iu1,iu2,ju1,ju2,ku1,ku2,if1,if2,jf1,jf2,kf1,kf2,np, &
-       & nminitimestep,coefad,n,dEad)
+       & nminitimestep,coefad,n,dEad,iqpsi)
     integer,intent(in)::iu1,iu2,ju1,ju2,ku1,ku2
     integer,intent(in)::if1,if2,jf1,jf2,kf1,kf2,np
     integer,intent(in)::nminitimestep
+    integer,intent(in)::iqpsi   ! index of -psi in q (warm start of the charges), 0: none
     real(kind=8),intent(in)::dx,dt,coefad
     type(nimhd_t),intent(in)::n
     real(kind=8),dimension(iu1:iu2,ju1:ju2,ku1:ku2,1:np),intent(in)::q
@@ -74,13 +75,18 @@ contains
     !-------------------------------------------------------------
     ! Charges and temperature of the cells used (i-1..i2)
     !-------------------------------------------------------------
-    if(n%ntestDADM==2)then
+    if(n%ntestDADM/=1)then
        do k=k1-1,k2
           do j=j1-1,j2
              do i=i1-1,i2
                 tcell(i,j,k)=cell_temperature(n,q(i,j,k,1),q(i,j,k,5))
-                psi=0.0d0   ! no warm start yet: compute_charges restarts from psi=-1
-                call cell_charges(n,q(i,j,k,1),tcell(i,j,k),psi,charges(:,i,j,k))
+                if(n%ntestDADM==2)then
+                   ! Warm start from the psi stored by courant_fine (passive scalar -rho psi),
+                   ! not stored back (RAMSES_ISM ctoprim)
+                   psi=0.0d0
+                   if(iqpsi>0)psi=-q(i,j,k,iqpsi)
+                   call cell_charges(n,q(i,j,k,1),tcell(i,j,k),psi,charges(:,i,j,k))
+                endif
              end do
           end do
        end do
@@ -279,9 +285,9 @@ contains
              bsquaremax=max(bsquarex,bsquarey,bsquarez,bsquarexx,bsquareyy,bsquarezz)
 
              beta_cell=0.0d0
-             if(n%ntestDADM==2)then
-                ! Cell-centred betaad_SC (identical for the 3 edges)
-                beta_cell=betaad_SC(n,max(rhocellmin,n%rho_threshold),charges(:,i,j,k),bsquaremax,tcell(i,j,k))
+             if(n%ntestDADM/=1)then
+                ! Cell-centred betaad (table or self-consistent, identical for the 3 edges)
+                beta_cell=betaad_local(n,max(rhocellmin,n%rho_threshold),charges(:,i,j,k),bsquaremax,tcell(i,j,k))
                 ! Edge-averaged charges (used only if nminitimestep=1 and not thresholded)
                 ch_x=0.25d0*(charges(:,i,j,k)+charges(:,i,j-1,k)+charges(:,i,j,k-1)+charges(:,i,j-1,k-1))
                 ch_y=0.25d0*(charges(:,i,j,k)+charges(:,i-1,j,k)+charges(:,i,j,k-1)+charges(:,i-1,j,k-1))
@@ -375,10 +381,11 @@ contains
   end subroutine cmpambip
   !################################################################
   double precision function betaad_edge(n,rhon,dtlim,bsquare,dx,temper,charges_edge,beta_cell,nminitimestep,coefad)
-    ! RAMSES_ISM betaadbricolo (ntestDADM=1 and 2, nambipolar2=0)
-    !   ntestDADM=1: 1/(gammaAD rhoi0 rho_edge)
-    !   ntestDADM=2: beta_cell; if nminitimestep=1 and dt_AD(cell) <= dtlim,
-    !                beta = coefad dx^2/(dtlim B^2), else betaad_SC at the edge
+    ! RAMSES_ISM betaadbricolo (ntestDADM=0, 1 and 2, nambipolar2=0)
+    !   ntestDADM=1  : 1/(gammaAD rhoi0 rho_edge)
+    !   ntestDADM=0,2: beta_cell; if nminitimestep=1 and dt_AD(cell) <= dtlim,
+    !                  beta = coefad dx^2/(dtlim B^2), else betaad at the edge
+    !                  (table, or betaad_SC with the edge-averaged charges)
     type(nimhd_t),intent(in)::n
     real(kind=8),intent(in)::rhon,dtlim,bsquare,dx,temper,beta_cell,coefad
     real(kind=8),dimension(1:ncharge)::charges_edge
@@ -399,20 +406,22 @@ contains
           if(dtt<=dtlim)then
              betaad_edge=coefad*dx*dx/(dtlim*bsquare)
           else
-             betaad_edge=betaad_SC(n,max(rhon,n%rho_threshold),charges_edge,bsquare,temper)
+             betaad_edge=betaad_local(n,max(rhon,n%rho_threshold),charges_edge,bsquare,temper)
           endif
        endif
     endif
   end function betaad_edge
   !################################################################
-  double precision function dt_ambip_cell(n,rho,p,bsquare,dx,coefad)
+  double precision function dt_ambip_cell(n,rho,p,bsquare,dx,coefad,psi)
     ! AD time step of one cell, RAMSES_ISM cmpdt: coefad dx^2/(betaad B^2)
     ! rho, p, bsquare in code units (cell-centred). The coefalfven floor is
     ! applied on the level minimum (newdt_fine), as in RAMSES_ISM courant_fine.
+    ! psi (ntestDADM=2): in starting guess, out converged value (warm start)
     type(nimhd_t),intent(in)::n
     real(kind=8),intent(in)::rho,p,bsquare,dx,coefad
+    real(kind=8),intent(inout)::psi
     real(kind=8),dimension(1:ncharge)::ch
-    real(kind=8)::T,psi,beta,xx
+    real(kind=8)::T,beta,xx
 
     dt_ambip_cell=1.d36
     if(bsquare<=0.d0)return       ! no field: no AD constraint (avoids eta/0 in betaad_SC)
@@ -420,9 +429,9 @@ contains
        beta=1.d0/(n%gammaAD*n%rhoi0*rho)
     else
        T=cell_temperature(n,rho,p)
-       psi=0.0d0
-       call cell_charges(n,rho,T,psi,ch)
-       beta=betaad_SC(n,max(rho,n%rho_threshold),ch,bsquare,T)
+       ch=0.0d0
+       if(n%ntestDADM==2)call cell_charges(n,rho,T,psi,ch)
+       beta=betaad_local(n,max(rho,n%rho_threshold),ch,bsquare,T)
     endif
     xx=bsquare*beta
     if(xx>0.d0)then

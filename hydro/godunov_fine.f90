@@ -675,7 +675,7 @@ subroutine godfine1(s,ind_grid,ilevel,h)
      call cmpambip(h%qloc,h%bf,h%emfx,h%emfy,h%emfz,dx,g%dtnew(ilevel),&
           & h%iu1,h%iu2,h%ju1,h%ju2,h%ku1,h%ku2,&
           & h%if1,h%if2,h%jf1,h%jf2,h%kf1,h%kf2,size(h%qloc,4),&
-          & r%nminitimestep,r%coefad,s%nimhd,dEad)
+          & r%nminitimestep,r%coefad,s%nimhd,dEad,merge(r%ipsi_ionis+ie-5,0,r%ipsi_ionis>0))
   endif
 #endif
   !-------------------------------------------------

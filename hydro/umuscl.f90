@@ -1502,12 +1502,14 @@ subroutine cmpflxm(qm,im1,im2,jm1,jm2,km1,km2, &
 #if NVAR>5
   integer::n
 #endif
-  real(kind=8)::switch_llf_dmin,switch_llf_pmin
+  real(kind=8)::switch_llf_dmin,switch_llf_pmin,switch_solv,switch_solv_dens
   logical::switch_to_llf
 
   riemann=params%riemann
   switch_llf_dmin=params%switch_llf_dmin
   switch_llf_pmin=params%switch_llf_pmin
+  switch_solv=params%switch_solv
+  switch_solv_dens=params%switch_solv_dens
 
   xdim=ln-1
 
@@ -1561,6 +1563,14 @@ subroutine cmpflxm(qm,im1,im2,jm1,jm2,km1,km2, &
               switch_to_llf=.false.
               if(switch_llf_dmin.gt.0)switch_to_llf=min(qleft(1),qright(1)).lt.switch_llf_dmin
               if(switch_llf_pmin.gt.0.and.min(qleft(5),qright(5)).lt.switch_llf_pmin)switch_to_llf=.true.
+              if(switch_solv.gt.0)then
+                 if(sum(qleft(6:8)**2).gt.switch_solv*qleft(5).or. &
+                  & sum(qright(6:8)**2).gt.switch_solv*qright(5))switch_to_llf=.true.
+              endif
+              if(switch_solv_dens.gt.0)then
+                 if(qleft(1).gt.switch_solv_dens*qright(1).or. &
+                  & qright(1).gt.switch_solv_dens*qleft(1))switch_to_llf=.true.
+              endif
               if(.not.switch_to_llf)then
                  call riemann_hlld(qleft,qright,fgdnv,params)
               else

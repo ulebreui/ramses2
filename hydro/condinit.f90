@@ -504,6 +504,10 @@ subroutine condinit(r,g,x,q,dx,nn)
      if(g%myid==1)write(*,'(" COLLAPSE_ISM: init_turb.data n=",I0,", v_rms=",ES12.5,", factor=",ES12.5)')nt,vrms,vfac
   endif
 
+#if NVAR>5
+  q(1:nn,6:nvar)=0.0d0     ! passive scalars (psi warm start: 0 -> cold start)
+#endif
+
   do i=1,nn
      xx=x(i,1)-x0
      yy=x(i,2)-y0

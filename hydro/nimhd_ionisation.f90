@@ -44,6 +44,25 @@ module nimhd_ionisation
   real(kind=8),parameter:: default_graindens = 2.3d0
 
   !--------------------------------------------------------------
+  ! Resistivity tables (RAMSES_ISM use_x2d, nimhd/variables_X.f90)
+  !--------------------------------------------------------------
+  real(kind=8),parameter:: pi_x       = 3.1415927410125732422d0  ! pi of variables_X
+  real(kind=8),parameter:: mp_x       = 1.6726d-24   ! proton mass
+  real(kind=8),parameter:: me_x       = 9.1094d-28   ! electron mass
+  real(kind=8),parameter:: e_x        = 4.803204d-10 ! electron charge
+  real(kind=8),parameter:: kb_x       = 1.3807d-16
+  real(kind=8),parameter:: c_l        = 299792458.d2
+  real(kind=8),parameter:: rho_s_x    = 2.3d0        ! grain material density
+  real(kind=8),parameter:: a_min_x    = 0.0181d-4    ! cm
+  real(kind=8),parameter:: a_max_x    = 0.9049d-4    ! cm
+  real(kind=8),parameter:: a_0_x      = 0.0375d-4    ! cm (single bin)
+  real(kind=8),parameter:: H2_fraction= 0.844d0      ! H2 fraction in number
+  real(kind=8),parameter:: n_H_max    = 2.5d17       ! cap of the table density (gammaadbis)
+  real(kind=8),parameter:: bmin_x     = 1.d-10       ! B axis of the table (G)
+  real(kind=8),parameter:: bmax_x     = 1.d5
+  integer,parameter     :: nb_x       = 100
+
+  !--------------------------------------------------------------
   ! State of the AD/ionisation model (one per rank, s%nimhd)
   !--------------------------------------------------------------
   type nimhd_t
@@ -59,6 +78,7 @@ module nimhd_ionisation
      real(kind=8):: grainsize_max_ion  = 250d-7
      real(kind=8):: zeta_ionis_default = 5d-17
      real(kind=8):: epsilon_ionis      = 1d-6
+     integer     :: use_x2d            = 0      ! 1: resistivity table resnh.dat (ntestDADM=0)
      ! Computed by init_nimhd
      real(kind=8):: scale_d=1.0d0, scale_l=1.0d0, scale_t=1.0d0, scale_v=1.0d0, scale_T2=1.0d0
      real(kind=8):: psi_min_ionis = -3.23d0              ! psi at eps=epsone
@@ -66,6 +86,11 @@ module nimhd_ionisation
      real(kind=8),dimension(1:ndust_ions):: grainsize_ion       = 1.0d0
      real(kind=8),dimension(1:ndust_ions):: grainsize_ion_minus = 1.0d0
      real(kind=8),dimension(1:ndust_ions):: grainsize_ion_plus  = 1.0d0
+     ! Resistivity table: log10 sigP, sigO, |sigH| and sign(sigH) on (nH, T, B)
+     integer     :: nchimie=0, tchimie=0, bchimie=0
+     real(kind=8):: nminchimie=1d0, dnchimie=1d0, tminchimie=1d0, dtchimie=1d0
+     real(kind=8):: bminchimie=1d0, dbchimie=1d0
+     real(kind=8),allocatable,dimension(:,:,:,:):: restab   ! (0:3,nchimie,tchimie,bchimie)
   end type nimhd_t
 
 contains
@@ -84,7 +109,207 @@ contains
        call compute_dust_distrib(n)
        call init_PSI(n,n%psi_min_ionis)
     endif
+    if(n%ntestDADM==0.and.n%use_x2d==1)then
+       call read_x2d_table(n,'resnh.dat')
+       ! As RAMSES_ISM: input in part/cc, output in code units
+       n%rho_threshold=max(n%rho_threshold,n%nminchimie*(n%mu_gas*mH_ism)/n%scale_d)
+    endif
   end subroutine init_nimhd
+  !################################################################
+  subroutine read_x2d_table(n,filename)
+    ! RAMSES_ISM read_hydro_params (use_x2d) + rq + nimhd_3dtable
+    type(nimhd_t),intent(inout)::n
+    character(len=*),intent(in)::filename
+    real(kind=8),allocatable,dimension(:,:,:)::xtab   ! (-1:nvarchimie,nchimie,tchimie)
+    real(kind=8),allocatable,dimension(:)::r_g,m_g,q,m,sigma,tau_sn,omega,x
+    real(kind=8)::dummy,nbins_real,zeta,B,nH,T,sigP,sigO,sigH
+    integer::i,j,iB,iT,iH,nvarchimie,nbins,ilun
+
+    open(newunit=ilun,file=filename,status='old')
+    read(ilun,*) n%nchimie, n%tchimie, nvarchimie
+    read(ilun,*)
+    read(ilun,*)
+    allocate(xtab(-1:nvarchimie,n%nchimie,n%tchimie))
+    do i=1,n%tchimie
+       do j=1,n%nchimie
+          read(ilun,*)xtab(0:nvarchimie,j,i),dummy,dummy,dummy,dummy,xtab(-1,j,i)
+       end do
+       read(ilun,*)
+    end do
+    close(ilun)
+    n%nminchimie=xtab(0,1,1)
+    n%dnchimie=(log10(xtab(0,n%nchimie,1))-log10(xtab(0,1,1)))/(n%nchimie-1)
+    n%tminchimie=xtab(-1,1,1)
+    n%dtchimie=(log10(xtab(-1,1,n%tchimie))-log10(xtab(-1,1,1)))/(n%tchimie-1)
+
+    ! rq: grain bins, charges and masses
+    nbins_real=(nvarchimie-7)/3
+    nbins=floor(nbins_real)
+    if(nbins_real/=real(nbins))then
+       write(*,*)'read_x2d_table: issue in number of species',nvarchimie
+       stop
+    endif
+    allocate(r_g(nbins),m_g(nbins),q(nvarchimie),m(nvarchimie))
+    allocate(sigma(nvarchimie),tau_sn(nvarchimie),omega(nvarchimie),x(nvarchimie))
+    zeta=a_min_x/a_max_x
+    if(nbins==1)then
+       r_g(1)=a_0_x
+    else
+       do i=1,nbins
+          r_g(i)=a_min_x*zeta**(-(i-1.d0)/nbins)*(5.d0*(1.d0-zeta**(0.5/nbins))/(1.d0-zeta**(2.5/nbins)))**0.5
+       end do
+    end if
+    q(:)=1.d0*e_x      ! cations
+    q(1)=-1.d0*e_x     ! electron
+    do i=8,nvarchimie
+       if(mod(i-8,3)==0)q(i)=1.d0*e_x    ! g+
+       if(mod(i-8,3)==1)q(i)=-1.d0*e_x   ! g-
+       if(mod(i-8,3)==2)q(i)=0.d0        ! g0
+    end do
+    m(:)=0.d0
+    m(1)=me_x           ! e-
+    m(2)=23.5d0*mp_x    ! metallic ions
+    m(3)=29.d0*mp_x     ! molecular ions
+    m(4)=3*mp_x         ! H3+
+    m(5)=mp_x           ! H+
+    m(6)=12.d0*mp_x     ! C+
+    m(7)=4.d0*mp_x      ! He+
+    do i=1,nbins
+       m_g(i)=4.d0/3.d0*pi_x*r_g(i)**3*rho_s_x
+       m(8+3*(i-1))=m_g(i)
+       m(9+3*(i-1))=m_g(i)
+       m(10+3*(i-1))=m_g(i)
+    end do
+
+    ! nimhd_3dtable: conductivities on (nH, T, B)
+    n%bminchimie=bmin_x
+    n%bchimie=nb_x
+    n%dbchimie=(log10(bmax_x)-log10(bmin_x))/real(nb_x-1,8)
+    if(allocated(n%restab))deallocate(n%restab)
+    allocate(n%restab(0:3,n%nchimie,n%tchimie,n%bchimie))
+    tau_sn=0.0d0; omega=0.0d0; sigma=0.0d0
+    do iB=1,n%bchimie
+       do iT=1,n%tchimie
+          do iH=1,n%nchimie
+             nH=xtab(0,iH,iT)
+             B =10.0d0**(log10(n%bminchimie)+dble(iB-1)*n%dbchimie)
+             T =xtab(-1,iH,iT)
+             do i=1,nvarchimie-3*nbins
+                if(i==1)then        ! electron
+                   x(i)=xtab(i,iH,iT)
+                   tau_sn(i)=1.d0/1.16d0*(m(i)+2.d0*mp_x)/(2.d0*mp_x)*1.d0/(nH/2.d0*1.3d-9)
+                   omega(i)=q(i)*B/(m(i)*c_l)
+                   sigma(i)=x(i)*nH*(q(i))**2*tau_sn(i)/m(i)
+                else if(i>=2.and.i<=7)then  ! ions
+                   x(i)=xtab(i,iH,iT)
+                   tau_sn(i)=1.d0/1.14d0*(m(i)+2.d0*mp_x)/(2.d0*mp_x)*1.d0/(nH/2.d0*1.69d-9)
+                   omega(i)=q(i)*B/(m(i)*c_l)
+                   sigma(i)=x(i)*nH*(q(i))**2*tau_sn(i)/m(i)
+                end if
+             end do
+             do i=1,nbins          ! grains
+                x(8+3*(i-1))=xtab(8+3*(i-1),iH,iT)
+                tau_sn(8+3*(i-1))=1.d0/1.28d0*(m_g(i)+2.d0*mp_x)/(2.d0*mp_x)*1.d0/(nH/2.d0*(pi_x*r_g(i)**2*(8.d0*kb_x*T/(pi_x*2.d0*mp_x))**0.5))
+                omega(8+3*(i-1))=q(8+3*(i-1))*B/(m_g(i)*c_l)
+                sigma(8+3*(i-1))=x(8+3*(i-1))*nH*(q(8+3*(i-1)))**2*tau_sn(8+3*(i-1))/m_g(i)
+
+                x(9+3*(i-1))=xtab(9+3*(i-1),iH,iT)
+                tau_sn(9+3*(i-1))=tau_sn(8+3*(i-1))
+                omega(9+3*(i-1))=q(9+3*(i-1))*B/(m_g(i)*c_l)
+                sigma(9+3*(i-1))=x(9+3*(i-1))*nH*(q(9+3*(i-1)))**2*tau_sn(9+3*(i-1))/m_g(i)
+
+                x(10+3*(i-1))=xtab(10+3*(i-1),iH,iT)
+                tau_sn(10+3*(i-1))=tau_sn(8+3*(i-1))
+                omega(10+3*(i-1))=q(10+3*(i-1))*B/(m_g(i)*c_l)
+                sigma(10+3*(i-1))=x(10+3*(i-1))*nH*(q(10+3*(i-1)))**2*tau_sn(10+3*(i-1))/m_g(i)
+             end do
+             sigP=0.d0; sigO=0.d0; sigH=0.d0
+             do i=1,nvarchimie
+                sigP=sigP+sigma(i)
+                sigO=sigO+sigma(i)/(1.d0+(omega(i)*tau_sn(i))**2)
+                sigH=sigH-sigma(i)*omega(i)*tau_sn(i)/(1.d0+(omega(i)*tau_sn(i))**2)
+             end do
+             n%restab(1,iH,iT,iB)=log10(sigP)
+             n%restab(2,iH,iT,iB)=log10(sigO)
+             n%restab(3,iH,iT,iB)=log10(abs(sigH))
+             n%restab(0,iH,iT,iB)=sign(1.0d0,sigH)
+          end do
+       end do
+    end do
+    deallocate(xtab,r_g,m_g,q,m,sigma,tau_sn,omega,x)
+  end subroutine read_x2d_table
+  !################################################################
+  subroutine sig_x2d(n,nH,T,Bcgs,sigO,sigH,sigP)
+    ! RAMSES_ISM sig_x2d: trilinear interpolation of log10(sigma) in (log nH, log T, log B).
+    ! Index clamping: T as in RAMSES_ISM; nH and B also clamped (RAMSES_ISM would
+    ! read out of bounds), with the edge value beyond the table.
+    type(nimhd_t),intent(in)::n
+    real(kind=8),intent(in)::nH,T,Bcgs
+    real(kind=8),intent(out)::sigO,sigH,sigP
+    real(kind=8)::ll,ii,lb,fl,fi,fb,sigav
+    real(kind=8),dimension(1:3)::x
+    integer::j,kk,ib
+
+    ll=1.d0+(log10(nH)-log10(n%nminchimie))/n%dnchimie
+    ii=1.d0+(log10(T)-log10(n%tminchimie))/n%dtchimie
+    ii=max(ii,1.0d0)
+    lb=1.d0+(log10(Bcgs)-log10(n%bminchimie))/n%dbchimie
+    j =min(max(floor(ll),1),n%nchimie-1)
+    kk=min(floor(ii),n%tchimie-1)
+    ib=min(max(floor(lb),1),n%bchimie-1)
+    ! nH and B: weights clamped to [0,1] (edge value beyond the table, no extrapolation,
+    ! which can give eta_A<0 at very low B); T: as RAMSES_ISM (extrapolation above Tmax)
+    fl=min(max(ll-real(j,8),0.d0),1.d0); fi=ii-real(kk,8); fb=min(max(lb-real(ib,8),0.d0),1.d0)
+
+    x(1:3)=(1.d0-fl)*(1.d0-fi)*(1.d0-fb)*n%restab(1:3,j  ,kk  ,ib  )+&
+         &        fl *(1.d0-fi)*(1.d0-fb)*n%restab(1:3,j+1,kk  ,ib  )+&
+         & (1.d0-fl)*       fi *(1.d0-fb)*n%restab(1:3,j  ,kk+1,ib  )+&
+         &        fl *       fi *(1.d0-fb)*n%restab(1:3,j+1,kk+1,ib  )+&
+         & (1.d0-fl)*(1.d0-fi)*       fb *n%restab(1:3,j  ,kk  ,ib+1)+&
+         &        fl *(1.d0-fi)*       fb *n%restab(1:3,j+1,kk  ,ib+1)+&
+         & (1.d0-fl)*       fi *       fb *n%restab(1:3,j  ,kk+1,ib+1)+&
+         &        fl *       fi *       fb *n%restab(1:3,j+1,kk+1,ib+1)
+    sigP=10.0d0**x(1)
+    sigO=10.0d0**x(2)
+    ! Sign of sigH from the leftmost point, zero if the sign changes in the cell
+    sigH=(10.0d0**x(3))*n%restab(0,j,kk,ib)
+    sigav=sum(n%restab(0,j:j+1,kk:kk+1,ib:ib+1))/8.0d0
+    if(sigav/=n%restab(0,j,kk,ib))sigH=0.0d0
+  end subroutine sig_x2d
+  !################################################################
+  double precision function betaad_table(n,rho,bsquare,temper)
+    ! RAMSES_ISM betaad (ntestDADM=0, use_x2d=1) = 1/(gammaadbis*densionbis*rho):
+    ! eta_A/B^2 in code units from the tabulated conductivities. rho: code units
+    ! (already thresholded), bsquare: code units, temper: K.
+    ! /!\ Written as in betaad_SC (eta_s c^2/4pi/B^2): the factor (scale_d/(mu_gas mH))^1.5
+    ! of the RAMSES_ISM densionbis/inp mix (1 in RAMSES_ISM units) is dropped; the
+    ! n_H_max cap keeps its effect, (nH_used/nH)^1.5.
+    type(nimhd_t),intent(in)::n
+    real(kind=8),intent(in)::rho,bsquare,temper
+    real(kind=8)::nH_true,nH,Bcgs,sigO,sigH,sigP,eta_s
+
+    nH_true=rho*2.0d0*H2_fraction*n%scale_d/(n%mu_gas*mH_ism)
+    nH=min(nH_true,n_H_max)
+    Bcgs=sqrt(bsquare*(4.d0*pi_x*n%scale_d*(n%scale_v)**2))
+    call sig_x2d(n,nH,temper,Bcgs,sigO,sigH,sigP)
+    eta_s=sigO/(sigO**2+sigH**2)-1.d0/sigP     ! resistivity in s
+    betaad_table=eta_s*clight_ism**2/(4.d0*pi_x)*n%scale_t/n%scale_l**2/bsquare*(nH/nH_true)**1.5d0
+  end function betaad_table
+  !################################################################
+  double precision function betaad_local(n,rho,charges,bsquare,temper)
+    ! eta_A/B^2 (code units) for ntestDADM=0 (table) or 2 (self-consistent);
+    ! rho already thresholded. Zero field: no AD force, beta set to 0.
+    type(nimhd_t),intent(in)::n
+    real(kind=8),intent(in)::rho,bsquare,temper
+    real(kind=8),dimension(1:ncharge)::charges
+    if(bsquare<=0.d0)then
+       betaad_local=0.d0
+    else if(n%ntestDADM==0)then
+       betaad_local=betaad_table(n,rho,bsquare,temper)
+    else
+       betaad_local=betaad_SC(n,rho,charges,bsquare,temper)
+    endif
+  end function betaad_local
   !################################################################
   subroutine compute_dust_distrib(n)
     type(nimhd_t),intent(inout)::n
@@ -370,7 +595,7 @@ contains
     if(n%ntestDADM==1)then
        betaad_cell=1.d0/(n%gammaAD*n%rhoi0*rho)
     else
-       betaad_cell=betaad_SC(n,max(rho,n%rho_threshold),charges,bsquare,temper)
+       betaad_cell=betaad_local(n,max(rho,n%rho_threshold),charges,bsquare,temper)
     endif
   end function betaad_cell
   !################################################################
@@ -381,4 +606,3 @@ contains
     cell_temperature=p/rho*n%scale_T2*n%mu_gas
   end function cell_temperature
 end module nimhd_ionisation
-

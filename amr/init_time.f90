@@ -124,9 +124,10 @@ end subroutine r_init_time
      nimhd%grainsize_max_ion=r%grainsize_max_ion
      nimhd%zeta_ionis_default=r%zeta_ionis_default
      nimhd%epsilon_ionis=r%epsilon_ionis
+     nimhd%use_x2d=r%use_x2d
      call init_nimhd(nimhd,r%units_density,r%units_length,r%units_time)
   endif
-  
+
   ! Initialize non-equilibrium chemistry model
   if(r%neq_chem)then
      call init_neq_chem(r,g,tables)

@@ -197,6 +197,8 @@ module amr_commons
      real(kind=8)::grainsize_max_ion=250d-7         ! Max grain size (cm)
      real(kind=8)::zeta_ionis_default=5d-17         ! CR ionisation rate (s-1)
      real(kind=8)::epsilon_ionis=1d-6               ! Tolerance of the charge solver
+     integer::use_x2d=0                             ! 1: resistivity table resnh.dat (ntestDADM=0)
+     integer::ipsi_ionis=0                          ! Passive scalar of -rho*psi (ntestDADM=2 warm start)
 
      real(kind=8),dimension(1:nener+1)::gamma_rad=1.33333333334d0
      logical ::induction=.false.
@@ -211,6 +213,8 @@ module amr_commons
      integer::riemann2d=0
      real(kind=8)::switch_llf_dmin=-1
      real(kind=8)::switch_llf_pmin=-1
+     real(kind=8)::switch_solv=-1        ! LLF if B^2/P > switch_solv (<=0: off)
+     real(kind=8)::switch_solv_dens=-1   ! LLF if rho_L/rho_R > switch_solv_dens or < 1/switch_solv_dens (<=0: off)
      real(kind=8),dimension(1:3)::constant_gravity
      integer::inener,ientropy,imetal,iturb,ichem,iecr
 
@@ -724,7 +728,7 @@ module amr_commons
      real(kind=8)::courant_factor
      real(kind=8)::smax_cap=huge(1.0d0)   ! Cap on the LLF and HLL wave speeds, set to courant_factor*dx/dt in unsplit
      real(kind=8)::difmag
-     real(kind=8)::switch_llf_dmin,switch_llf_pmin
+     real(kind=8)::switch_llf_dmin,switch_llf_pmin,switch_solv,switch_solv_dens
 #ifdef MHD
      real(kind=8)::etamag
      logical::induction
@@ -975,6 +979,8 @@ contains
     h_params%difmag=r%difmag
     h_params%switch_llf_dmin=r%switch_llf_dmin
     h_params%switch_llf_pmin=r%switch_llf_pmin
+    h_params%switch_solv=r%switch_solv
+    h_params%switch_solv_dens=r%switch_solv_dens
 #ifdef MHD
     h_params%etamag=r%etamag
     h_params%induction=r%induction

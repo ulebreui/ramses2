@@ -67,7 +67,7 @@ subroutine courant_fine(r,g,m,nimhd,ilevel,mass,ekin,eint,emag,dt,dt_ad)
   type(global_t)::g
   type(mesh_t)::m
   type(nimhd_t)::nimhd
-  real(kind=8)::dt_ad,rho_ad,p_ad,b2_ad
+  real(kind=8)::dt_ad,rho_ad,p_ad,b2_ad,psi_ad
   integer::ilevel
   real(kind=8)::mass,ekin,eint,emag,dt
   !----------------------------------------------------------------------
@@ -95,7 +95,7 @@ subroutine courant_fine(r,g,m,nimhd,ilevel,mass,ekin,eint,emag,dt,dt_ad)
   if(r%induction)call reset_init(r,g,m,ilevel)
 
   ! Loop over active grids by vector sweeps
-!$OMP PARALLEL DO DEFAULT(SHARED) PRIVATE(igrid, ind, ivar, idim, uu, bb, gg, dt_lev,rho_ad, p_ad, b2_ad) REDUCTION(+:mass, ekin, eint, emag) REDUCTION(MIN:dt,dt_ad)
+!$OMP PARALLEL DO DEFAULT(SHARED) PRIVATE(igrid, ind, ivar, idim, uu, bb, gg, dt_lev,rho_ad, p_ad, b2_ad,psi_ad) REDUCTION(+:mass, ekin, eint, emag) REDUCTION(MIN:dt,dt_ad)
   do igrid=m%head(ilevel),m%tail(ilevel)
 
      ! Loop over cells
@@ -168,9 +168,15 @@ subroutine courant_fine(r,g,m,nimhd,ilevel,mass,ekin,eint,emag,dt,dt_ad)
                  b2_ad=b2_ad+0.25d0*(bb(idim)+bb(idim+3))**2
                  p_ad=p_ad-0.5d0*uu(1+idim)**2/rho_ad
               end do
-              p_ad=(r%gamma-1.0d0)*(p_ad-0.5d0*b2_ad)
-              dt_ad=min(dt_ad,dt_ambip_cell(nimhd,rho_ad,p_ad,b2_ad,dx,r%coefad))
-           endif
+              ! Floor as cmpdt/ctoprim (eint can be <0 in cells just accreted by a sink)
+              p_ad=max((r%gamma-1.0d0)*(p_ad-0.5d0*b2_ad),rho_ad*r%smallc**2/r%gamma)
+              ! psi warm start (RAMSES_ISM cmpdt): read, solve, store the converged value
+              psi_ad=0.0d0
+              if(r%ipsi_ionis>0)psi_ad=-uu(r%ipsi_ionis)/rho_ad
+              dt_ad=min(dt_ad,dt_ambip_cell(nimhd,rho_ad,p_ad,b2_ad,dx,r%coefad,psi_ad))
+              if(r%ipsi_ionis>0)m%uold(ind,r%ipsi_ionis,igrid)=-psi_ad*rho_ad
+
+            endif
 #endif
 
            ! Compute CFL time-step

@@ -345,12 +345,12 @@ subroutine m_read_params(pst)
   character(LEN=10)::nimhd_split='strang'
 
   ! Ambipolar diffusion in the unsplit CPU solver (&NONIDEALMHD_PARAMS)
-  integer::nambipolar=0,ntestDADM=2,nminitimestep=0
+  integer::nambipolar=0,ntestDADM=2,nminitimestep=0,use_x2d=0,ipsi_ionis=0
   real(kind=8)::gammaAD=1.0d0,rhoi0=1.0d0,coefad=0.1d0,coefalfven=1.d-10,rho_threshold=1.d-10,mu_gas=2.31d0
   logical::self_consistent_ionis=.false.
   real(kind=8)::plaw_mrn=3.5d0,grainsize_min_ion=5d-7,grainsize_max_ion=250d-7
   real(kind=8)::zeta_ionis_default=5d-17,epsilon_ionis=1d-6
-  
+
   real(kind=8)::smallc=1.d-10
   real(kind=8)::smallr=1.d-10
   character(LEN=10)::scheme='muscl'
@@ -365,6 +365,8 @@ subroutine m_read_params(pst)
   real(kind=8),dimension(1:3)::constant_gravity=0.0d0
   real(kind=8)::switch_llf_dmin=-1
   real(kind=8)::switch_llf_pmin=-1
+  real(kind=8)::switch_solv=-1
+  real(kind=8)::switch_solv_dens=-1
   real(kind=8)::smagorinsky_lilly_constant=1.0d0
 
   ! Non-thernal energies and passive scalars index
@@ -706,7 +708,7 @@ subroutine m_read_params(pst)
   namelist/hydro_params/gamma,courant_factor,smallr,smallc &
        & ,slope_type,slope_mag_type,difmag,etamag,eta_ohm,eta_ad,nimhd_solver,nimhd_split,nimhd_courant,nimhd_alpha,gamma_rad &
        & ,dual_energy,T2_fix,induction,entropy,sgs_turb,equilibrium_sgs,riemann,riemann2d,constant_gravity &
-       & ,niter_riemann,scheme,switch_llf_dmin,switch_llf_pmin,smagorinsky_lilly_constant,uct_chunk_octs
+       & ,niter_riemann,scheme,switch_llf_dmin,switch_llf_pmin,switch_solv,switch_solv_dens,smagorinsky_lilly_constant,uct_chunk_octs
   ! Grid refinement parameters
   namelist/refine_params/x_refine,y_refine,z_refine,r_refine &
        & ,a_refine,b_refine,exp_refine,jeans_refine,mass_cut_refine &
@@ -814,7 +816,7 @@ subroutine m_read_params(pst)
   ! Ambipolar diffusion in the unsplit CPU solver (port of RAMSES_ISM)
   namelist/nonidealmhd_params/nambipolar,ntestDADM,gammaAD,rhoi0,coefad,nminitimestep,coefalfven &
        & ,rho_threshold,mu_gas,self_consistent_ionis,plaw_mrn,grainsize_min_ion,grainsize_max_ion &
-       & ,zeta_ionis_default,epsilon_ionis
+       & ,zeta_ionis_default,epsilon_ionis,use_x2d
 
   associate(s=>pst%s)
 
@@ -1738,10 +1740,23 @@ subroutine m_read_params(pst)
      nml_ok=.false.
 #endif
 
-     if(ntestDADM/=1.and.ntestDADM/=2)then
-        write(*,*)'Error: ntestDADM must be 1 (C-shock) or 2 (self-consistent ionisation)'
+     if(ntestDADM<0.or.ntestDADM>2)then
+        write(*,*)'Error: ntestDADM must be 0 (table), 1 (C-shock) or 2 (self-consistent ionisation)'
         nml_ok=.false.
      endif
+     if(ntestDADM==0.and.use_x2d/=1)then
+        write(*,*)'Error: ntestDADM=0 needs use_x2d=1 (resistivity table resnh.dat)'
+        nml_ok=.false.
+     endif
+     ! Last passive scalar: -rho*psi, warm start of the charge solver
+     if(ntestDADM==2)then
+        ipsi_ionis=nvar
+        if(ipsi_ionis<ichem.or.rt)then
+           write(*,*)'Error: ntestDADM=2 needs one free passive scalar: recompile with NPSCAL+1'
+           nml_ok=.false.
+        endif
+     endif
+
      if(ntestDADM==2.and..not.self_consistent_ionis)then
         write(*,*)'Error: ntestDADM=2 needs self_consistent_ionis=.true.'
         nml_ok=.false.
@@ -1946,6 +1961,8 @@ subroutine m_read_params(pst)
   s%r%grainsize_max_ion=grainsize_max_ion
   s%r%zeta_ionis_default=zeta_ionis_default
   s%r%epsilon_ionis=epsilon_ionis
+  s%r%use_x2d=use_x2d
+  s%r%ipsi_ionis=ipsi_ionis
 
   s%r%nimhd_composite=nimhd_solver/='unsplit'.and.nlevelmax>levelmin.and.all(nsubcycle(levelmin:nlevelmax-1)==1)
   s%r%gamma_rad=gamma_rad(1:nener+1)
@@ -1993,6 +2010,8 @@ subroutine m_read_params(pst)
 #endif
   s%r%switch_llf_dmin=switch_llf_dmin
   s%r%switch_llf_pmin=switch_llf_pmin
+  s%r%switch_solv=switch_solv
+  s%r%switch_solv_dens=switch_solv_dens
   s%r%smagorinsky_lilly_constant=smagorinsky_lilly_constant
 
   s%r%units_density=units_density
