@@ -15,6 +15,7 @@ subroutine poisson_flag(s,ilevel)
   ! some user-defined physical criteria at the level ilevel.
   ! -------------------------------------------------------------------
   real(kind=8)::dx_loc,vol_loc,d_scale,factG,twopi
+  real(kind=8)::scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2,tempe_max
   real(kind=8),dimension(1:nvar)::uu
   real(kind=8),dimension(1:6)::bb
   integer::igrid,ind,ivar
@@ -32,6 +33,14 @@ subroutine poisson_flag(s,ilevel)
   dx_loc=r%boxlen/2**ilevel
   vol_loc=dx_loc**3
   d_scale=r%mass_sph/vol_loc
+
+  ! Maximum P/rho (code units) used in the Jeans length if iso_jeans is set:
+  ! Tp_jeans is in Kelvin, and P/rho*scale_T2 = T/mu
+  tempe_max=huge(1d0)
+  if(r%iso_jeans)then
+     call units(r,g,scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
+     tempe_max=r%Tp_jeans/r%mu_mol/scale_T2
+  endif
 
   ! Loop over active grids
   do igrid=m%head(ilevel),m%tail(ilevel)
@@ -69,7 +78,7 @@ subroutine poisson_flag(s,ilevel)
               bb(ivar)=m%bold(ind,ivar,igrid)
            end do
 #endif
-           call jeans_length_refine(r,uu,bb,factG,dx_loc,r%jeans_refine(ilevel),ok)
+           call jeans_length_refine(r,uu,bb,factG,dx_loc,r%jeans_refine(ilevel),tempe_max,ok)
 #endif
         endif
 
@@ -89,7 +98,7 @@ end subroutine poisson_flag
 !#####################################################################
 !#####################################################################
 !#####################################################################
-subroutine jeans_length_refine(r,uu,bb,factG,size_cell,n_jeans,ok)
+subroutine jeans_length_refine(r,uu,bb,factG,size_cell,n_jeans,tempe_max,ok)
   use amr_parameters, only: ndim
   use amr_commons, only: run_t
   use hydro_parameters, only: nvar, nener
@@ -98,6 +107,7 @@ subroutine jeans_length_refine(r,uu,bb,factG,size_cell,n_jeans,ok)
   real(kind=8)::uu(1:nvar)
   real(kind=8)::bb(1:6)
   real(kind=8)::n_jeans,factG,size_cell
+  real(kind=8)::tempe_max ! Max P/rho in code units (huge if iso_jeans is off)
   logical ::ok
   !
   integer::irad
@@ -126,6 +136,8 @@ subroutine jeans_length_refine(r,uu,bb,factG,size_cell,n_jeans,ok)
   tempe =  etherm / dens * (r%gamma - 1d0)
   ! prevent numerical crash due to negative temperature
   tempe = max( tempe , r%smallc**2 )
+  ! iso_jeans: compute the Jeans length at a temperature of at most Tp_jeans
+  tempe = min( tempe , tempe_max )
 
   ! compute the Jeans length
   lamb_jeans = sqrt( tempe * twopi / 2d0 / dens / factG )
