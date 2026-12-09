@@ -183,6 +183,9 @@ end subroutine r_set_uold
 subroutine set_uold(r,g,m,ilevel)
   use amr_parameters, only: ndim, twotondim
   use amr_commons, only: run_t, global_t, mesh_t
+#if NFLUID>0
+  use hydro_parameters, only: nfluid, irhomf, nvarspec
+#endif
   implicit none
   type(run_t)::r
   type(global_t)::g
@@ -193,7 +196,10 @@ subroutine set_uold(r,g,m,ilevel)
   ! after the hydro step.
   !---------------------------------------------------------
   integer::i
-
+#if NFLUID>0
+  integer::ind,ifluid
+  real(kind=8)::dold
+#endif
 #ifdef HYDRO
   ! Set uold to unew
   !$OMP PARALLEL DO
@@ -201,6 +207,28 @@ subroutine set_uold(r,g,m,ilevel)
      m%uold(:,:,i) = m%unew(:,:,i)
   end do
   !$OMP END PARALLEL DO
+#endif
+#if NFLUID>0
+  ! Dust density floor (RAMSES_ISM mf_smallr_fix): rho_d < smallr -> smallr,
+  ! velocities and scalar concentrations kept
+  if(r%mf_smallr_fix)then
+     do i = m%head(ilevel),m%tail(ilevel)
+        do ind=1,twotondim
+           do ifluid=1,nfluid
+              dold=m%uold(ind,irhomf(ifluid),i)
+              if(dold<r%smallr)then
+                 if(dold/=0.0d0)then
+                    m%uold(ind,irhomf(ifluid)+1:irhomf(ifluid)+nvarspec-1,i)= &
+                         & r%smallr/dold*m%uold(ind,irhomf(ifluid)+1:irhomf(ifluid)+nvarspec-1,i)
+                 else
+                    m%uold(ind,irhomf(ifluid)+1:irhomf(ifluid)+nvarspec-1,i)=0.0d0
+                 endif
+                 m%uold(ind,irhomf(ifluid),i)=r%smallr
+              endif
+           end do
+        end do
+     end do
+  endif
 #endif
 #ifdef MHD
   ! Set bold to bnew

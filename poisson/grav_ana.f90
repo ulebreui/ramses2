@@ -19,7 +19,7 @@ subroutine gravana(r,g,x,f,dx,ncell)
   !================================================================
   integer::idim,i
   real(kind=8)::gmass,emass,xmass,ymass,zmass,rr,rx,ry,rz
-
+  real(kind=8)::rdisk
   ! Multipole expansion for isolated boundary conditions
   if(r%gravity_type==0)then
      do i=1,ncell
@@ -85,6 +85,21 @@ subroutine gravana(r,g,x,f,dx,ncell)
         f(i,2)=-gmass*ry/rr**3
         f(i,3)=-gmass*rz/rr**3
 #endif
+     end do
+  end if
+
+
+  ! Vertical gravity of a point mass GM at distance R from a column (disc settling):
+  ! along the last dimension, g = -GM*(z-z0)/(R^2+(z-z0)^2)^(3/2)
+  if(abs(r%gravity_type)==3)then
+     gmass=r%gravity_params(1) ! GM
+     rdisk=r%gravity_params(2) ! Distance R to the point mass
+     zmass=r%gravity_params(3) ! Midplane position z0
+     do i=1,ncell
+        f(i,1:ndim)=0.0d0
+        rz=x(i,ndim)-zmass
+        rr=sqrt(rdisk**2+rz**2)
+        f(i,ndim)=-gmass*rz/rr**3
      end do
   end if
 

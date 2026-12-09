@@ -361,6 +361,7 @@ subroutine m_read_params(pst)
   logical::mf_backreaction=.true.,mf_gasheating=.false.,mf_kwok_drag_correction=.false.
   logical::mf_scal_size=.false.,mf_scal_dens=.false.
   logical::mf_poisson=.true.
+  logical::mf_smallr_fix=.false.
   integer::ifluid,ipscal_ref
   real(kind=8),dimension(1:nfluid)::mf_grainsize=1d-5,mf_graindens=1d0,Kdrag_dustywave=0.0d0
   logical::mf_mrn=.false.
@@ -845,7 +846,7 @@ subroutine m_read_params(pst)
   namelist/mf_params/mf_cs,mf_dust2gas,mf_common_hydro,mf_common_hydro_switch &
        & ,mf_drag_solver,mf_backreaction,mf_gasheating,mf_kwok_drag_correction &
        & ,mf_grainsize,mf_graindens,Kdrag_dustywave,mf_scal_size,mf_scal_dens, mf_poisson &
-       & ,mf_mrn,mf_size_min,mf_size_max,mf_mrn_index,mf_ndust_max_mrn &
+       & ,mf_mrn,mf_size_min,mf_size_max,mf_mrn_index,mf_ndust_max_mrn,mf_smallr_fix &
        & ,dir_dustywave,k_dustywave,v0_dustywave,cs0_dustywave,rho0_dustywave,drho_dustywave
 #endif
   associate(s=>pst%s)
@@ -2130,6 +2131,7 @@ subroutine m_read_params(pst)
   s%r%mf_scal_size=mf_scal_size
   s%r%mf_scal_dens=mf_scal_dens
   s%r%mf_poisson=mf_poisson
+  s%r%mf_smallr_fix=mf_smallr_fix
 #if MFPSCAL>0
   ! Named scalars take the first slots, in this order (RAMSES_ISM init_multifluid)
   do ifluid=1,nfluid

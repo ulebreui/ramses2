@@ -233,6 +233,7 @@ module amr_commons
      integer,dimension(1:nfluid)::ismf=0    ! Index in uold of the grain size scalar (0: none)
      integer,dimension(1:nfluid)::idensmf=0 ! Index in uold of the grain density scalar (0: none)
      logical::mf_poisson=.true.             ! Dust mass in the Poisson source (self-gravity)
+     logical::mf_smallr_fix=.false.         ! Floor rho_d at smallr after the hydro step (velocities kept)
      ! Dusty wave and advection tests (RAMSES_ISM names)
      integer::dir_dustywave=1              ! Direction: 1 x, 2 y, 3 z
      real(kind=8)::k_dustywave=1.0d0       ! Reduced wave vector

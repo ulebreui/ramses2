@@ -52,6 +52,7 @@ subroutine condinit(r,g,x,q,dx,nn)
 #define COLLAPSE_ISM 13
 #define ADVECT_MF 15
 #define DUSTYWAVE_MF 16
+#define SETTLING_MF 17
 
   integer::i
   real(kind=8)::xx,yy,zz,rr,theta,pi,xcenter,ttmin,ttmax
@@ -124,6 +125,9 @@ subroutine condinit(r,g,x,q,dx,nn)
 #elif INIT==DUSTYWAVE_MF
   integer::ifluid
   real(kind=8)::xn,sn
+#elif INIT==SETTLING_MF
+  integer::ifluid
+  real(kind=8)::zn,cs2,scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
 #else
   ! Call built-in initial condition generator
   call region_condinit(r,g,x,q,dx,nn)
@@ -620,6 +624,32 @@ subroutine condinit(r,g,x,q,dx,nn)
      do ifluid=1,nfluid
         q(i,irhomf(ifluid))=r%mf_dust2gas(ifluid)*r%rho0_dustywave*(1.0d0+r%drho_dustywave*sn)
         q(i,irhomf(ifluid)+r%dir_dustywave)=r%v0_dustywave*sn
+     end do
+  end do
+#endif
+
+
+#if INIT==SETTLING_MF
+  ! Dust settling in a 1D vertical column of a disc (RAMSES_ISM settling test).
+  ! Gravity: gravity_type=3, gravity_params = GM, R, z0.
+  ! Isothermal gas, c_s^2 = eos_T2/scale_T2, in exact hydrostatic equilibrium:
+  ! rho_g = rho0_dustywave*exp(GM/c_s^2*(1/sqrt(R^2+z^2)-1/R)), z = x - z0.
+  ! Dust: rho_d = mf_dust2gas*rho_g, at rest.
+#ifdef MHD
+  r%A_ave=0.0d0
+  r%B_ave=0.0d0
+  r%C_ave=0.0d0
+#endif
+  call units(r,g,scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
+  cs2=r%eos_T2/scale_T2
+  q(1:nn,:)=0.0d0
+  do i=1,nn
+     zn=x(i,ndim)-r%gravity_params(3)
+     q(i,1)=r%rho0_dustywave*exp(r%gravity_params(1)/cs2* &
+          & (1.0d0/sqrt(r%gravity_params(2)**2+zn**2)-1.0d0/r%gravity_params(2)))
+     q(i,5)=q(i,1)*cs2
+     do ifluid=1,nfluid
+        q(i,irhomf(ifluid))=r%mf_dust2gas(ifluid)*q(i,1)
      end do
   end do
 #endif
