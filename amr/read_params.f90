@@ -354,9 +354,13 @@ subroutine m_read_params(pst)
 #if NFLUID>0
   ! Multifluid dust (&MF_PARAMS, port of RAMSES_ISM)
   real(kind=8)::mf_cs=0.0d0
+  logical::mf_common_hydro=.false.
+  integer::mf_common_hydro_switch=0
   real(kind=8),dimension(1:nfluid)::mf_dust2gas=0.01d0
   integer::mf_drag_solver=0
   logical::mf_backreaction=.true.,mf_gasheating=.false.,mf_kwok_drag_correction=.false.
+  logical::mf_scal_size=.false.,mf_scal_dens=.false.
+  integer::ifluid,ipscal_ref
   real(kind=8),dimension(1:nfluid)::mf_grainsize=1d-5,mf_graindens=1d0,Kdrag_dustywave=0.0d0
   integer::dir_dustywave=1
   real(kind=8)::k_dustywave=1.0d0,v0_dustywave=1.0d-2,cs0_dustywave=1.0d0
@@ -832,9 +836,9 @@ subroutine m_read_params(pst)
 
 #if NFLUID>0
   ! Multifluid parameters
-  namelist/mf_params/mf_cs,mf_dust2gas &
+  namelist/mf_params/mf_cs,mf_dust2gas,mf_common_hydro,mf_common_hydro_switch &
        & ,mf_drag_solver,mf_backreaction,mf_gasheating,mf_kwok_drag_correction &
-       & ,mf_grainsize,mf_graindens,Kdrag_dustywave &
+       & ,mf_grainsize,mf_graindens,Kdrag_dustywave,mf_scal_size,mf_scal_dens &
        & ,dir_dustywave,k_dustywave,v0_dustywave,cs0_dustywave,rho0_dustywave,drho_dustywave
 #endif
   associate(s=>pst%s)
@@ -1340,6 +1344,17 @@ subroutine m_read_params(pst)
   endif
   if(mf_drag_solver/=0.and.mf_drag_solver/=-1)then
      write(*,*)'Error: mf_drag_solver must be 0 (no drag) or -1 (implicit)'
+     nml_ok=.false.
+  endif
+  if(mf_common_hydro.and.riemann/='hll')then
+     write(*,*)'Warning: mf_common_hydro needs riemann=''hll'': the dust uses LLFd'
+  endif
+  if(abs(mf_common_hydro_switch)>1)then
+     write(*,*)'Error: mf_common_hydro_switch must be -1, 0 or 1'
+     nml_ok=.false.
+  endif
+  if(merge(1,0,mf_scal_size)+merge(1,0,mf_scal_dens)>mfpscal)then
+     write(*,*)'Error: mf_scal_size/mf_scal_dens need MFPSCAL >= ',merge(1,0,mf_scal_size)+merge(1,0,mf_scal_dens)
      nml_ok=.false.
   endif
 #if defined(_CUDA) || defined(_METAL)
@@ -2059,6 +2074,8 @@ subroutine m_read_params(pst)
 
 #if NFLUID>0
   s%r%mf_cs=mf_cs
+  s%r%mf_common_hydro=mf_common_hydro
+  s%r%mf_common_hydro_switch=mf_common_hydro_switch
   s%r%mf_dust2gas=mf_dust2gas
   s%r%mf_drag_solver=mf_drag_solver
   s%r%mf_backreaction=mf_backreaction
@@ -2067,6 +2084,21 @@ subroutine m_read_params(pst)
   s%r%mf_grainsize=mf_grainsize
   s%r%mf_graindens=mf_graindens
   s%r%Kdrag_dustywave=Kdrag_dustywave
+  s%r%mf_scal_size=mf_scal_size
+  s%r%mf_scal_dens=mf_scal_dens
+#if MFPSCAL>0
+  ! Named scalars take the first slots, in this order (RAMSES_ISM init_multifluid)
+  do ifluid=1,nfluid
+     ipscal_ref=1
+     if(mf_scal_size)then
+        s%r%ismf(ifluid)=ipscalmf(ifluid,ipscal_ref)
+        ipscal_ref=ipscal_ref+1
+     endif
+     if(mf_scal_dens)then
+        s%r%idensmf(ifluid)=ipscalmf(ifluid,ipscal_ref)
+     endif
+  end do
+#endif
   s%r%dir_dustywave=dir_dustywave
   s%r%k_dustywave=k_dustywave
   s%r%v0_dustywave=v0_dustywave

@@ -44,6 +44,12 @@ module hydro_parameters
   integer,parameter,dimension(1:nfluid)::ivmfx=irhomf+1
   integer,parameter,dimension(1:nfluid)::ivmfy=irhomf+2
   integer,parameter,dimension(1:nfluid)::ivmfz=irhomf+3
+#if MFPSCAL>0
+  ! Passive scalars of each fluid: ipscalmf(ifluid,ip)=irhomf(ifluid)+3+ip
+  integer,private::j_mf
+  integer,parameter,dimension(1:nfluid,1:mfpscal)::ipscalmf= &
+       & reshape([((irhomf(i_mf)+3+j_mf,i_mf=1,nfluid),j_mf=1,mfpscal)],[nfluid,mfpscal])
+#endif
 #endif
 #ifdef NION
   integer,parameter::nion=NION  ! # of ionization fractions species

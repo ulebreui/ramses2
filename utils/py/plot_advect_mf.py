@@ -2,15 +2,16 @@
 """Check the uniform dust advection test (INIT=ADVECT_MF, NFLUID>=1, no drag).
 
 Setup: tests/advect_mf/advect_mf*.nml
-    1D: make NDIM=1 HYDRO=1 NFLUID=1 INIT=ADVECT_MF
+    1D: make NDIM=1 HYDRO=1 NFLUID=1 INIT=ADVECT_MF MPI=1
     3D: make NDIM=3 HYDRO=1 NFLUID=1 INIT=ADVECT_MF  (dir_dustywave=1, 2 or 3)
+    scalars: add MFPSCAL=3 and use advect_mf_scal.nml (size + density + 1 generic)
 After one box crossing the exact solution is the initial state.
 
 Usage (from tests/advect_mf/):
-    python3 ../../scripts/plot_advect_mf.py OUT_INI OUT_END [--ref1d OUT_1D_END] [--dir N] [--tag NAME]
+    python3 ../../ramses2/utils/py/plot_advect_mf.py OUT_INI OUT_END [--ref1d OUT_1D_END] [--dir N] [--tag NAME]
 Examples:
-    python3 ../../scripts/plot_advect_mf.py run1d/output_00001 run1d/output_00002
-    python3 ../../scripts/plot_advect_mf.py run3d_y/output_00001 run3d_y/output_00002 --ref1d run1d_32/output_00002
+    python3 ../../ramses2/utils/py/plot_advect_mf.py run1d/output_00001 run1d/output_00002
+    python3 ../../ramses2/utils/py/plot_advect_mf.py run3d_y/output_00001 run3d_y/output_00002 --ref1d run1d_32/output_00002
 
 Checks (outputs are single precision, so tolerances are ~1e-6):
     - dust mass of each fluid conserved
@@ -18,6 +19,9 @@ Checks (outputs are single precision, so tolerances are ~1e-6):
     - gas stays uniform and at rest (no drag)
     - dust velocity stays uniform
     - with --ref1d: profile along the advection direction equal to the 1D run
+    - if MFPSCAL>0 (fluid_grain_size_*, fluid_grain_density_*, fluid_pscal*_* in the output):
+        grain size/density stay uniform, mass of rho_d*scalar conserved,
+        L1 of the generic scalar profile (end vs initial, info)
 Prints the L1 error of rho_d (end vs initial) and writes advect_mf_<tag>.png.
 """
 import argparse
@@ -28,15 +32,22 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-# ramses2/ sits next to scripts/ (this file's folder)
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                "..", "ramses2", "utils", "py"))
+# ramses_io.py is in this file's folder (ramses2/utils/py)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 TOL = 1e-5   # single-precision outputs
 
 
+def scalar_names(names, i):
+    """Names of the passive scalars of dust fluid i, in file order."""
+    return [n for n in names
+            if n.endswith("_%d" % i) and (n.startswith("fluid_grain_size_")
+                                          or n.startswith("fluid_grain_density_")
+                                          or n.startswith("fluid_pscal"))]
+
+
 def load(out):
-    """Leaf cells of an output: info, positions (ndim, n) from 0, dx, fields."""
+    """Leaf cells of an output: info, positions (ndim, n) from 0, dx, fields, scalars."""
     import ramses_io
     info = ramses_io.rd_info_txt(os.path.join(out, "info.txt"))
     names = ramses_io.rd_var_names(os.path.join(out, "hydro_header.txt"))
@@ -47,12 +58,15 @@ def load(out):
     for i in range(1, nfluid+1):
         fields += ["fluid_density_%d" % i, "fluid_v_x_%d" % i,
                    "fluid_v_y_%d" % i, "fluid_v_z_%d" % i]
+    scal = {i: scalar_names(names, i) for i in range(1, nfluid+1)}
+    for i in scal:
+        fields += scal[i]
     c = ramses_io.leaf_cells(out, fields=fields)
     dx = np.asarray(c.dx, dtype=np.float64)
     x = np.asarray(c.x, dtype=np.float64).reshape(-1, len(dx))
     x = x-(x-0.5*dx).min(axis=1)[:, None]
     f = {k: np.asarray(c[k], dtype=np.float64) for k in fields}
-    return info, x, dx, f, nfluid
+    return info, x, dx, f, nfluid, scal
 
 
 def profile(xd, val, ncell):
@@ -96,8 +110,8 @@ if __name__ == "__main__":
     p.add_argument("--tag", default=None, help="suffix of the png name")
     a = p.parse_args()
 
-    info0, x0, dx0, f0, nfluid = load(a.out_ini)
-    info1, x1, dx1, f1, _ = load(a.out_end)
+    info0, x0, dx0, f0, nfluid, scal = load(a.out_ini)
+    info1, x1, dx1, f1, _, _ = load(a.out_end)
     ndim = x0.shape[0]
     d = a.dir if a.dir > 0 else find_dir(x0, f0["fluid_density_1"])
     ax = "xyz"[d-1]
@@ -134,12 +148,34 @@ if __name__ == "__main__":
         print("  %-46s %10.3e  (numerical diffusion, info)" % ("L1(rho_d end - ini)/L1(perturbation)", l1))
         res[i] = (xb, p0, p1)
         if a.ref1d:
-            _, xr, dxr, fr, _ = load(a.ref1d)
+            _, xr, dxr, fr, _, _ = load(a.ref1d)
             _, pr, _ = profile(xr[0], fr["fluid_density_%d" % i], ncell)
             ok &= check("max |profile - 1D run| / max rho_d", np.nanmax(np.abs(p1-pr))/np.nanmax(p1), TOL)
             res[i] = (xb, p0, p1, pr)
 
-    fig, axs = plt.subplots(nfluid, 1, figsize=(6, 3.5*nfluid), squeeze=False)
+    # Passive scalars of the dust fluids (primitive: value per unit dust mass)
+    ress = {}
+    for i in range(1, nfluid+1):
+        rd0, rd1 = f0["fluid_density_%d" % i], f1["fluid_density_%d" % i]
+        for n in scal[i]:
+            s0, s1 = f0[n], f1[n]
+            print("Scalar %s" % n)
+            ms0, ms1 = np.sum(rd0*s0*vol0), np.sum(rd1*s1*vol1)
+            ok &= check("mass of rho_d*s |M1-M0|/|M0|", abs(ms1-ms0)/abs(ms0), TOL)
+            if np.ptp(s0) <= TOL*np.max(np.abs(s0)):
+                ok &= check("uniform: max |s - s0|/|s0|", np.max(np.abs(s1-np.mean(s0)))/abs(np.mean(s0)), TOL)
+            else:
+                xb, q0, _ = profile(x0[d-1], s0, ncell)
+                _, q1, sp1 = profile(x1[d-1], s1, ncell)
+                if ndim > 1:
+                    ok &= check("transverse spread of s / max s", np.nanmax(sp1)/np.nanmax(np.abs(q1)), TOL)
+                l1 = np.nanmean(np.abs(q1-q0))/np.nanmean(np.abs(q0-np.nanmean(q0)))
+                print("  %-46s %10.3e  (numerical diffusion, info)" % ("L1(s end - ini)/L1(perturbation)", l1))
+                ress[n] = (xb, q0, q1)
+
+    ncol = 2 if ress else 1
+    fig, axs = plt.subplots(max(nfluid, len(ress)), ncol, figsize=(6*ncol, 3.5*max(nfluid, len(ress))),
+                            squeeze=False)
     for i in range(1, nfluid+1):
         r = res[i]
         axp = axs[i-1, 0]
@@ -149,6 +185,14 @@ if __name__ == "__main__":
             axp.plot(r[0], r[3], "b+", ms=6, label="1D run")
         axp.set_xlabel(ax)
         axp.set_ylabel(r"$\rho_{d,%d}$" % i)
+        axp.legend(fontsize=8)
+    for k, n in enumerate(ress):
+        r = ress[n]
+        axp = axs[k, 1]
+        axp.plot(r[0], r[1], "k-", label="initial (exact)")
+        axp.plot(r[0], r[2], "ro", ms=3, label="t=%.3g" % info1.get("time", np.nan))
+        axp.set_xlabel(ax)
+        axp.set_ylabel(n)
         axp.legend(fontsize=8)
     axs[0, 0].set_title("Dust advection, NDIM=%d, along %s" % (ndim, ax))
     fig.tight_layout()

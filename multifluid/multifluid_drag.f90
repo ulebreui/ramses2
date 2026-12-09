@@ -54,7 +54,7 @@ subroutine multifluid_drag_fine(r,g,m,ilevel)
   integer::irad
 #endif
   real(kind=8)::scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2
-  real(kind=8)::dteff,pi,rhog,rhod,rhon,cs,ts,dv,eint,emag,ekin,ekinold,de
+  real(kind=8)::dteff,pi,rhog,rhod,rhon,cs,ts,dv,eint,emag,ekin,ekinold,de,sgr,dgr
   real(kind=8),dimension(1:3)::pn
   real(kind=8),dimension(1:nfluid)::alphak
  
@@ -105,8 +105,14 @@ subroutine multifluid_drag_fine(r,g,m,ilevel)
            if(r%Kdrag_dustywave(ifluid)>0.0d0)then
               ts=rhod/r%Kdrag_dustywave(ifluid)
            else
-              ts=sqrt(pi*r%gamma/8.0d0)*(r%mf_graindens(ifluid)/scale_d)*(r%mf_grainsize(ifluid)/scale_l)/(rhog*cs)
-              if(r%mf_kwok_drag_correction)then
+              sgr=r%mf_grainsize(ifluid)/scale_l
+              dgr=r%mf_graindens(ifluid)/scale_d
+#if MFPSCAL>0
+              if(r%ismf(ifluid)>0)sgr=m%uold(ind,r%ismf(ifluid),igrid)/rhod
+              if(r%idensmf(ifluid)>0)dgr=m%uold(ind,r%idensmf(ifluid),igrid)/rhod
+#endif
+            ts=sqrt(pi*r%gamma/8.0d0)*dgr*sgr/(rhog*cs)
+            if(r%mf_kwok_drag_correction)then
                  dv=0.0d0
                  do idim=1,3
                     dv=dv+(m%uold(ind,1+idim,igrid)/rhog-m%uold(ind,irhomf(ifluid)+idim,igrid)/rhod)**2

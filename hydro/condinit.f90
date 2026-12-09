@@ -7,6 +7,9 @@ subroutine condinit(r,g,x,q,dx,nn)
   use hydro_parameters, only: nvar, nener
 #if NFLUID>0
   use hydro_parameters, only: nfluid, irhomf
+#if MFPSCAL>0
+  use hydro_parameters, only: mfpscal, ipscalmf
+#endif
 #endif
   use amr_commons, only: run_t, global_t
   use input_hydro_condinit_module, only: region_condinit
@@ -52,6 +55,10 @@ subroutine condinit(r,g,x,q,dx,nn)
 
   integer::i
   real(kind=8)::xx,yy,zz,rr,theta,pi,xcenter,ttmin,ttmax
+#if NFLUID>0 && MFPSCAL>0
+  integer::ifluid_s
+  real(kind=8)::sl_mf,st_mf,sd_mf,sv_mf,snH_mf,sT2_mf
+#endif
 #if INIT==CPAW
   real(kind=8)::ss
 #endif
@@ -108,6 +115,9 @@ subroutine condinit(r,g,x,q,dx,nn)
 #elif INIT==ADVECT_MF
   integer::ifluid
   real(kind=8)::xn
+#if MFPSCAL>0
+  integer::ip_mf
+#endif
 #elif INIT==DUSTYWAVE_MF
   integer::ifluid
   real(kind=8)::xn,sn
@@ -569,6 +579,11 @@ subroutine condinit(r,g,x,q,dx,nn)
         q(i,irhomf(ifluid))=r%mf_dust2gas(ifluid)*r%rho0_dustywave &
              & *(1.0d0+r%drho_dustywave*sin(2.0d0*pi*r%k_dustywave*xn/r%box_size(r%dir_dustywave)))
         q(i,irhomf(ifluid)+r%dir_dustywave)=r%v0_dustywave
+#if MFPSCAL>0
+        do ip_mf=1,mfpscal
+           q(i,ipscalmf(ifluid,ip_mf))=1.0d0+0.5d0*cos(2.0d0*pi*r%k_dustywave*xn/r%box_size(r%dir_dustywave))
+        end do
+#endif
      end do
   end do
 #endif
@@ -595,6 +610,16 @@ subroutine condinit(r,g,x,q,dx,nn)
      end do
   end do
 #endif
+
+#if NFLUID>0 && MFPSCAL>0
+  ! Grain size and density scalars of each fluid, in code units (RAMSES_ISM collapse_mf)
+  call units(r,g,sl_mf,st_mf,sd_mf,sv_mf,snH_mf,sT2_mf)
+  do ifluid_s=1,nfluid
+     if(r%ismf(ifluid_s)>0)q(1:nn,r%ismf(ifluid_s))=r%mf_grainsize(ifluid_s)/sl_mf
+     if(r%idensmf(ifluid_s)>0)q(1:nn,r%idensmf(ifluid_s))=r%mf_graindens(ifluid_s)/sd_mf
+  end do
+#endif
+
 
   ! Compute entropy if needed
   if(r%entropy)then

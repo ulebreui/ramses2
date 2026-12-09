@@ -234,7 +234,7 @@ subroutine init_refine_ramses(s,ilevel,ncpu_file,levelmin_file,nlevelmax_file,no
   use input_hydro_condinit_module, only: input_hydro_vecpot, cons_from_prim
   use hydro_parameters, only: nvar, nprim, nener, ie,nvar_gas
 #if NFLUID>0
-  use hydro_parameters, only: nfluid, irhomf
+  use hydro_parameters, only: nfluid, irhomf, mfpscal
 #endif
   use ramses_commons, only: ramses_t
   use hash
@@ -439,8 +439,8 @@ subroutine init_refine_ramses(s,ilevel,ncpu_file,levelmin_file,nlevelmax_file,no
 #if NFLUID>0
               ! Dust: rho_d, v_d (output primitives, shifted by ie-5)
               do ifluid=1,nfluid
-                 m%uold(ind,irhomf(ifluid):irhomf(ifluid)+3,igrid)= &
-                      & qout(ind,irhomf(ifluid)+ie-5:irhomf(ifluid)+ie-2)
+                 m%uold(ind,irhomf(ifluid):irhomf(ifluid)+3+mfpscal,igrid)= &
+                      & qout(ind,irhomf(ifluid)+ie-5:irhomf(ifluid)+ie-2+mfpscal)
               end do
 #endif
            end do

@@ -41,7 +41,7 @@ subroutine output_hydro(s,filename)
   use amr_parameters, only: ndim, twotondim, flen, nbuf_io
   use hydro_parameters, only: nvar, nprim, nener,ie,nprim_gas,nvar_gas
 #if NFLUID>0
-  use hydro_parameters, only: nfluid, irhomf, ivmfx, ivmfy, ivmfz
+  use hydro_parameters, only: nfluid, irhomf, ivmfx, ivmfy, ivmfz, mfpscal
 #endif
   use ramses_commons, only: ramses_t, open_file, close_file
   use posix_io, only: pio_t, pio_open, pio_write, pio_close
@@ -151,6 +151,10 @@ subroutine output_hydro(s,filename)
               qold(ind,ivmfx(ifluid)+ie-5)=uold(ind,ivmfx(ifluid))/ddust
               qold(ind,ivmfy(ifluid)+ie-5)=uold(ind,ivmfy(ifluid))/ddust
               qold(ind,ivmfz(ifluid)+ie-5)=uold(ind,ivmfz(ifluid))/ddust
+#if MFPSCAL>0
+              qold(ind,irhomf(ifluid)+ie-1:irhomf(ifluid)+ie-2+mfpscal)= &
+                   & uold(ind,irhomf(ifluid)+4:irhomf(ifluid)+3+mfpscal)/ddust
+#endif
            end do
 #endif
         end do
@@ -268,7 +272,10 @@ subroutine file_descriptor_hydro(r,filename,write_bkp_file)
   use amr_parameters, only: ndim, flen
   use hydro_parameters, only: nvar, nener, nprim, ie, nion, nvar_gas,nprim_gas
 #if NFLUID>0
-  use hydro_parameters, only: nfluid, irhomf, ivmfx, ivmfy, ivmfz
+  use hydro_parameters, only: nfluid, irhomf, ivmfx, ivmfy, ivmfz, mfpscal
+#if MFPSCAL>0
+  use hydro_parameters, only: ipscalmf
+#endif
 #endif
   use amr_commons, only: run_t
   implicit none
@@ -280,6 +287,9 @@ subroutine file_descriptor_hydro(r,filename,write_bkp_file)
   integer::ivar,ilun
 #if NFLUID>0
   integer :: ifluid
+#if MFPSCAL>0
+  integer :: ip
+#endif
 #endif
   if(r%verbose)write(*,*)'Entering file_descriptor_hydro'
 
@@ -325,6 +335,17 @@ subroutine file_descriptor_hydro(r,filename,write_bkp_file)
         write(ilun,'("variable #",I2,": fluid_momentum_x_",I0)')ivmfx(ifluid),ifluid
         write(ilun,'("variable #",I2,": fluid_momentum_y_",I0)')ivmfy(ifluid),ifluid
         write(ilun,'("variable #",I2,": fluid_momentum_z_",I0)')ivmfz(ifluid),ifluid
+#if MFPSCAL>0
+        do ip=1,mfpscal
+           if(ipscalmf(ifluid,ip)==r%ismf(ifluid))then
+              write(ilun,'("variable #",I2,": fluid_grain_size_",I0)')ipscalmf(ifluid,ip),ifluid
+           else if(ipscalmf(ifluid,ip)==r%idensmf(ifluid))then
+              write(ilun,'("variable #",I2,": fluid_grain_density_",I0)')ipscalmf(ifluid,ip),ifluid
+           else
+              write(ilun,'("variable #",I2,": fluid_pscal",I0,"_",I0)')ipscalmf(ifluid,ip),ip,ifluid
+            endif
+        end do
+#endif
      end do
 #endif
 #ifdef MHD
@@ -416,6 +437,17 @@ subroutine file_descriptor_hydro(r,filename,write_bkp_file)
         write(ilun,'("variable #",I2,": fluid_v_x_",I0)')ivmfx(ifluid)+ie-5,ifluid
         write(ilun,'("variable #",I2,": fluid_v_y_",I0)')ivmfy(ifluid)+ie-5,ifluid
         write(ilun,'("variable #",I2,": fluid_v_z_",I0)')ivmfz(ifluid)+ie-5,ifluid
+#if MFPSCAL>0
+        do ip=1,mfpscal
+           if(ipscalmf(ifluid,ip)==r%ismf(ifluid))then
+              write(ilun,'("variable #",I2,": fluid_grain_size_",I0)')ipscalmf(ifluid,ip)+ie-5,ifluid
+           else if(ipscalmf(ifluid,ip)==r%idensmf(ifluid))then
+              write(ilun,'("variable #",I2,": fluid_grain_density_",I0)')ipscalmf(ifluid,ip)+ie-5,ifluid
+           else
+              write(ilun,'("variable #",I2,": fluid_pscal",I0,"_",I0)')ipscalmf(ifluid,ip)+ie-5,ip,ifluid
+           endif
+        end do
+#endif
      end do
 #endif
   endif

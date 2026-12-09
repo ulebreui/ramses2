@@ -294,7 +294,7 @@ subroutine cons_from_prim(r,g,m,ilevel)
   use amr_parameters, only: ndim, twotondim, nvector
   use hydro_parameters, only: nvar, nener,nvar_gas
 #if NFLUID>0
-  use hydro_parameters, only: nfluid, irhomf
+  use hydro_parameters, only: nfluid, irhomf, mfpscal
 #endif  
   use amr_commons, only: run_t,global_t,mesh_t
   implicit none
@@ -362,6 +362,10 @@ subroutine cons_from_prim(r,g,m,ilevel)
         do ifluid=1,nfluid
            m%uold(ind,irhomf(ifluid)+1:irhomf(ifluid)+3,igrid)= &
                 & m%uold(ind,irhomf(ifluid),igrid)*m%uold(ind,irhomf(ifluid)+1:irhomf(ifluid)+3,igrid)
+#if MFPSCAL>0
+           m%uold(ind,irhomf(ifluid)+4:irhomf(ifluid)+3+mfpscal,igrid)= &
+                & m%uold(ind,irhomf(ifluid),igrid)*m%uold(ind,irhomf(ifluid)+4:irhomf(ifluid)+3+mfpscal,igrid)
+#endif
         end do
 #endif
      end do
@@ -379,7 +383,7 @@ subroutine prim_from_cons(r,g,m,ilevel)
   use amr_parameters, only: ndim, twotondim, nvector
   use hydro_parameters, only: nvar, nener,nvar_gas
 #if NFLUID>0
-  use hydro_parameters, only: nfluid, irhomf
+  use hydro_parameters, only: nfluid, irhomf,mfpscal
 #endif
   use amr_commons, only: run_t, global_t, mesh_t
   implicit none
@@ -448,6 +452,10 @@ subroutine prim_from_cons(r,g,m,ilevel)
            rr=max(m%uold(ind,irhomf(ifluid),igrid),r%smallr)
            m%uold(ind,irhomf(ifluid)+1:irhomf(ifluid)+3,igrid)= &
                 & m%uold(ind,irhomf(ifluid)+1:irhomf(ifluid)+3,igrid)/rr
+#if MFPSCAL>0
+           m%uold(ind,irhomf(ifluid)+4:irhomf(ifluid)+3+mfpscal,igrid)= &
+                & m%uold(ind,irhomf(ifluid)+4:irhomf(ifluid)+3+mfpscal,igrid)/rr
+#endif
         end do
 #endif
      end do

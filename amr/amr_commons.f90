@@ -217,6 +217,8 @@ module amr_commons
      real(kind=8)::switch_solv_dens=-1   ! LLF if rho_L/rho_R > switch_solv_dens or < 1/switch_solv_dens (<=0: off)
 #if NFLUID>0
      real(kind=8)::mf_cs=0.0d0           ! Dust sound speed in code units (0: pressureless), &MF_PARAMS
+     logical::mf_common_hydro=.false.      ! Common HLL solver gas/dust (HLLgd), needs riemann='hll'
+     integer::mf_common_hydro_switch=0     ! 0: automatic switch to LLFd, 1: always LLFd, -1: always the gas fan
      real(kind=8),dimension(1:nfluid)::mf_dust2gas=0.01d0 ! Dust-to-gas mass ratio of each fluid
      ! Drag (RAMSES_ISM names)
      integer::mf_drag_solver=0             ! 0: no drag, -1: first-order implicit (Krapp & Benitez-Llambay 2020)
@@ -226,6 +228,10 @@ module amr_commons
      real(kind=8),dimension(1:nfluid)::mf_grainsize=1d-5  ! Grain size [cm]
      real(kind=8),dimension(1:nfluid)::mf_graindens=1d0   ! Intrinsic grain density [g/cm3]
      real(kind=8),dimension(1:nfluid)::Kdrag_dustywave=0.0d0 ! >0: constant drag coefficient, ts=rho_d/Kdrag
+     logical::mf_scal_size=.false.          ! Grain size of each fluid as a passive scalar (MFPSCAL>=1)
+     logical::mf_scal_dens=.false.          ! Grain density of each fluid as a passive scalar
+     integer,dimension(1:nfluid)::ismf=0    ! Index in uold of the grain size scalar (0: none)
+     integer,dimension(1:nfluid)::idensmf=0 ! Index in uold of the grain density scalar (0: none)
      ! Dusty wave and advection tests (RAMSES_ISM names)
      integer::dir_dustywave=1              ! Direction: 1 x, 2 y, 3 z
      real(kind=8)::k_dustywave=1.0d0       ! Reduced wave vector
@@ -750,6 +756,8 @@ module amr_commons
      real(kind=8)::switch_llf_dmin,switch_llf_pmin,switch_solv,switch_solv_dens
 #if NFLUID>0
      real(kind=8)::mf_cs
+     logical::mf_common_hydro
+     integer::mf_common_hydro_switch
 #endif
 #ifdef MHD
      real(kind=8)::etamag
@@ -1005,6 +1013,8 @@ contains
     h_params%switch_solv_dens=r%switch_solv_dens
 #if NFLUID>0
     h_params%mf_cs=r%mf_cs
+    h_params%mf_common_hydro=r%mf_common_hydro
+    h_params%mf_common_hydro_switch=r%mf_common_hydro_switch
 #endif
 #ifdef MHD
     h_params%etamag=r%etamag
