@@ -355,6 +355,9 @@ subroutine m_read_params(pst)
   ! Multifluid dust (&MF_PARAMS, port of RAMSES_ISM)
   real(kind=8)::mf_cs=0.0d0
   real(kind=8),dimension(1:nfluid)::mf_dust2gas=0.01d0
+  integer::mf_drag_solver=0
+  logical::mf_backreaction=.true.,mf_gasheating=.false.,mf_kwok_drag_correction=.false.
+  real(kind=8),dimension(1:nfluid)::mf_grainsize=1d-5,mf_graindens=1d0,Kdrag_dustywave=0.0d0
   integer::dir_dustywave=1
   real(kind=8)::k_dustywave=1.0d0,v0_dustywave=1.0d-2,cs0_dustywave=1.0d0
   real(kind=8)::rho0_dustywave=1.0d0,drho_dustywave=1.0d-2
@@ -830,9 +833,10 @@ subroutine m_read_params(pst)
 #if NFLUID>0
   ! Multifluid parameters
   namelist/mf_params/mf_cs,mf_dust2gas &
+       & ,mf_drag_solver,mf_backreaction,mf_gasheating,mf_kwok_drag_correction &
+       & ,mf_grainsize,mf_graindens,Kdrag_dustywave &
        & ,dir_dustywave,k_dustywave,v0_dustywave,cs0_dustywave,rho0_dustywave,drho_dustywave
 #endif
-
   associate(s=>pst%s)
 
   !--------------------------------------------------
@@ -1334,11 +1338,15 @@ subroutine m_read_params(pst)
      write(*,*)'Error: NFLUID>0 is not yet compatible with sink, star, core, cr, rt or feedback'
      nml_ok=.false.
   endif
+  if(mf_drag_solver/=0.and.mf_drag_solver/=-1)then
+     write(*,*)'Error: mf_drag_solver must be 0 (no drag) or -1 (implicit)'
+     nml_ok=.false.
+  endif
 #if defined(_CUDA) || defined(_METAL)
   write(*,*)'Error: NFLUID>0 (multifluid dust) is only available on CPU'
   nml_ok=.false.
 #endif
-#endif
+#endif 
 
   if(hydro.and.(nvar>5)) then
      write(*,'(A50)')"__________________________________________________"
@@ -2052,6 +2060,13 @@ subroutine m_read_params(pst)
 #if NFLUID>0
   s%r%mf_cs=mf_cs
   s%r%mf_dust2gas=mf_dust2gas
+  s%r%mf_drag_solver=mf_drag_solver
+  s%r%mf_backreaction=mf_backreaction
+  s%r%mf_gasheating=mf_gasheating
+  s%r%mf_kwok_drag_correction=mf_kwok_drag_correction
+  s%r%mf_grainsize=mf_grainsize
+  s%r%mf_graindens=mf_graindens
+  s%r%Kdrag_dustywave=Kdrag_dustywave
   s%r%dir_dustywave=dir_dustywave
   s%r%k_dustywave=k_dustywave
   s%r%v0_dustywave=v0_dustywave

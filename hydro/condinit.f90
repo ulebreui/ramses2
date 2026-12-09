@@ -48,6 +48,7 @@ subroutine condinit(r,g,x,q,dx,nn)
 #define CPAW 12
 #define COLLAPSE_ISM 13
 #define ADVECT_MF 15
+#define DUSTYWAVE_MF 16
 
   integer::i
   real(kind=8)::xx,yy,zz,rr,theta,pi,xcenter,ttmin,ttmax
@@ -107,6 +108,9 @@ subroutine condinit(r,g,x,q,dx,nn)
 #elif INIT==ADVECT_MF
   integer::ifluid
   real(kind=8)::xn
+#elif INIT==DUSTYWAVE_MF
+  integer::ifluid
+  real(kind=8)::xn,sn
 #else
   ! Call built-in initial condition generator
   call region_condinit(r,g,x,q,dx,nn)
@@ -569,6 +573,28 @@ subroutine condinit(r,g,x,q,dx,nn)
   end do
 #endif
 
+#if INIT==DUSTYWAVE_MF
+  ! Dusty wave (RAMSES_ISM dustywave_mf): gas and dust perturbations in phase
+  ! rho_g = rho0*(1+drho*sin), P = rho_g*cs0**2, v_g = v0*sin along dir_dustywave
+  ! rho_d = mf_dust2gas*rho0*(1+drho*sin), v_d = v0*sin (primitive variables)
+#ifdef MHD
+  r%A_ave=0.0d0
+  r%B_ave=0.0d0
+  r%C_ave=0.0d0
+#endif
+  q(1:nn,:)=0.0d0
+  do i=1,nn
+     xn=x(i,r%dir_dustywave)
+     sn=sin(2.0d0*pi*r%k_dustywave*xn/r%box_size(r%dir_dustywave))
+     q(i,1)=r%rho0_dustywave*(1.0d0+r%drho_dustywave*sn)
+     q(i,5)=q(i,1)*r%cs0_dustywave**2
+     q(i,1+r%dir_dustywave)=r%v0_dustywave*sn
+     do ifluid=1,nfluid
+        q(i,irhomf(ifluid))=r%mf_dust2gas(ifluid)*r%rho0_dustywave*(1.0d0+r%drho_dustywave*sn)
+        q(i,irhomf(ifluid)+r%dir_dustywave)=r%v0_dustywave*sn
+     end do
+  end do
+#endif
 
   ! Compute entropy if needed
   if(r%entropy)then

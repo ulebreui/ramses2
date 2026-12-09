@@ -218,6 +218,14 @@ module amr_commons
 #if NFLUID>0
      real(kind=8)::mf_cs=0.0d0           ! Dust sound speed in code units (0: pressureless), &MF_PARAMS
      real(kind=8),dimension(1:nfluid)::mf_dust2gas=0.01d0 ! Dust-to-gas mass ratio of each fluid
+     ! Drag (RAMSES_ISM names)
+     integer::mf_drag_solver=0             ! 0: no drag, -1: first-order implicit (Krapp & Benitez-Llambay 2020)
+     logical::mf_backreaction=.true.       ! Drag of the dust on the gas
+     logical::mf_gasheating=.false.        ! Friction heating deposited in the gas internal energy
+     logical::mf_kwok_drag_correction=.false. ! Kwok (1975) correction of the stopping time
+     real(kind=8),dimension(1:nfluid)::mf_grainsize=1d-5  ! Grain size [cm]
+     real(kind=8),dimension(1:nfluid)::mf_graindens=1d0   ! Intrinsic grain density [g/cm3]
+     real(kind=8),dimension(1:nfluid)::Kdrag_dustywave=0.0d0 ! >0: constant drag coefficient, ts=rho_d/Kdrag
      ! Dusty wave and advection tests (RAMSES_ISM names)
      integer::dir_dustywave=1              ! Direction: 1 x, 2 y, 3 z
      real(kind=8)::k_dustywave=1.0d0       ! Reduced wave vector

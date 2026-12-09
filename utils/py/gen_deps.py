@@ -22,7 +22,7 @@ from collections import defaultdict
 SRCDIRS = [
     'amr', 'hydro', 'pm', 'poisson', 'cooling', 'rt', 'gpu',
     'turb', 'clump', 'sink', 'star', 'feedback', 'mdl1', 'lightcone',
-    'metal', 'cr', 'core',
+    'metal', 'cr', 'core', 'multifluid',
 ]
 EXTS = ('.f90', '.cuf')
 
