@@ -296,7 +296,10 @@ end subroutine unsplit
 !###########################################################
 subroutine trace1d(q,dq,qm,qp,dx,dt,iu1,iu2,ju1,ju2,ku1,ku2,params)
   use amr_parameters, only: ndim
-  use hydro_parameters, only: nprim, nener, ie
+  use hydro_parameters, only: nprim, nener, ie, nprim_gas
+#if NFLUID>0
+  use hydro_parameters, only: nfluid, irhomf, mfpscal
+#endif
   use amr_commons, only: hydro_params_t
   use const
   implicit none
@@ -332,6 +335,13 @@ subroutine trace1d(q,dq,qm,qp,dx,dt,iu1,iu2,ju1,ju2,ku1,ku2,params)
 #endif
   real(kind=8)::gamma, smallr, smallc, smallp
   real(kind=8),dimension(1:nener+1)::gamma_rad
+#if NFLUID>0
+  integer::ifluid, id
+  real(kind=8)::cs2_mf
+#if MFPSCAL>0
+  integer::ips
+#endif
+#endif
 
   dtdx=dt/dx
   gamma=params%gamma
@@ -339,6 +349,9 @@ subroutine trace1d(q,dq,qm,qp,dx,dt,iu1,iu2,ju1,ju2,ku1,ku2,params)
   smallr=params%smallr
   smallc=params%smallc
   smallp=smallr*smallc**2
+#if NFLUID>0
+  cs2_mf=params%mf_cs**2
+#endif
   ilo=MIN(1,iu1+1); ihi=MAX(1,iu2-1)
   jlo=MIN(1,ju1+1); jhi=MAX(1,ju2-1)
   klo=MIN(1,ku1+1); khi=MAX(1,ku2-1)
@@ -459,7 +472,7 @@ subroutine trace1d(q,dq,qm,qp,dx,dt,iu1,iu2,ju1,ju2,ku1,ku2,params)
 
 #if NVAR>5+NENER
   ! Passive scalars
-  do n = ie+nener+1, nprim
+  do n = ie+nener+1, nprim_gas
      do k = klo, khi
         do j = jlo, jhi
            do i = ilo, ihi
@@ -478,6 +491,72 @@ subroutine trace1d(q,dq,qm,qp,dx,dt,iu1,iu2,ju1,ju2,ku1,ku2,params)
   end do
 #endif
 
+
+#if NFLUID>0
+  ! Dust fluids: pressureless predictor (+ mf_cs**2 isothermal term)
+  do ifluid = 1, nfluid
+     id = irhomf(ifluid)+ie-5
+     do k = klo, khi
+        do j = jlo, jhi
+           do i = ilo, ihi
+
+              ! Cell centered values
+              r = q(i,j,k,id  )
+              u = q(i,j,k,id+1)
+              v = q(i,j,k,id+2)
+              w = q(i,j,k,id+3)
+
+              ! TVD slopes in X direction
+              drx = half*dq(i,j,k,id  ,1)
+              dux = half*dq(i,j,k,id+1,1)
+              dvx = half*dq(i,j,k,id+2,1)
+              dwx = half*dq(i,j,k,id+3,1)
+
+              ! Source terms
+              sr0 = -u*drx - (dux)*r
+              su0 = -u*dux - cs2_mf*drx/r
+              sv0 = -u*dvx
+              sw0 = -u*dwx
+
+              ! Cell-centered predicted states
+              r = r + sr0*dtdx
+              u = u + su0*dtdx
+              v = v + sv0*dtdx
+              w = w + sw0*dtdx
+
+              ! Right state
+              qp(i,j,k,id  ,1) = r - drx
+              qp(i,j,k,id+1,1) = u - dux
+              qp(i,j,k,id+2,1) = v - dvx
+              qp(i,j,k,id+3,1) = w - dwx
+              if(qp(i,j,k,id,1)<smallr)qp(i,j,k,id,1)=q(i,j,k,id)
+
+              ! Left state
+              qm(i,j,k,id  ,1) = r + drx
+              qm(i,j,k,id+1,1) = u + dux
+              qm(i,j,k,id+2,1) = v + dvx
+              qm(i,j,k,id+3,1) = w + dwx
+              if(qm(i,j,k,id,1)<smallr)qm(i,j,k,id,1)=q(i,j,k,id)
+
+#if MFPSCAL>0
+              ! Dust passive scalars: advected with the dust velocity
+              do ips = 1, mfpscal
+                 drx = half*dq(i,j,k,id+3+ips,1)
+                 sr0 = -q(i,j,k,id+1)*drx
+                 r   = q(i,j,k,id+3+ips) + sr0*dtdx
+                 qp(i,j,k,id+3+ips,1) = r - drx
+                 if(qp(i,j,k,id+3+ips,1)<zero)qp(i,j,k,id+3+ips,1)=q(i,j,k,id+3+ips)
+                 qm(i,j,k,id+3+ips,1) = r + drx
+                 if(qm(i,j,k,id+3+ips,1)<zero)qm(i,j,k,id+3+ips,1)=q(i,j,k,id+3+ips)
+              end do
+#endif
+           end do
+        end do
+     end do
+  end do
+#endif
+
+
 end subroutine trace1d
 !###########################################################
 !###########################################################
@@ -490,7 +569,10 @@ subroutine trace2d(q,dq,qm,qp, &
 #endif
        & dx,dt,iu1,iu2,ju1,ju2,ku1,ku2,params)
   use amr_parameters, only: ndim
-  use hydro_parameters, only: nprim, nener, ie
+  use hydro_parameters, only: nprim, nener, ie, nprim_gas
+#if NFLUID>0
+  use hydro_parameters, only: nfluid, irhomf, mfpscal
+#endif
   use amr_commons, only: hydro_params_t
   use const
   implicit none
@@ -541,13 +623,22 @@ subroutine trace2d(q,dq,qm,qp, &
 #endif
   real(kind=8)::gamma,smallr,smallc,smallp
   real(kind=8),dimension(1:nener+1)::gamma_rad
-
+#if NFLUID>0
+  integer::ifluid, id
+  real(kind=8)::cs2_mf
+#if MFPSCAL>0
+  integer::ips
+#endif
+#endif
   dtdx=dt/dx
   gamma=params%gamma
   gamma_rad=params%gamma_rad
   smallr=params%smallr
   smallc=params%smallc
   smallp=smallr*smallc**2
+#if NFLUID>0
+  cs2_mf=params%mf_cs**2
+#endif
   ilo=MIN(1,iu1+1); ihi=MAX(1,iu2-1)
   jlo=MIN(1,ju1+1); jhi=MAX(1,ju2-1)
   klo=MIN(1,ku1+1); khi=MAX(1,ku2-1)
@@ -825,7 +916,7 @@ subroutine trace2d(q,dq,qm,qp, &
 
 #if NVAR>5+NENER
   ! Passive scalars
-  do n = ie+nener+1, nprim
+  do n = ie+nener+1, nprim_gas
      do k = klo, khi
         do j = jlo, jhi
            do i = ilo, ihi
@@ -850,6 +941,94 @@ subroutine trace2d(q,dq,qm,qp, &
   end do
 #endif
 
+#if NFLUID>0
+  ! Dust fluids: pressureless predictor (+ mf_cs**2 isothermal term)
+  do ifluid = 1, nfluid
+     id = irhomf(ifluid)+ie-5
+     do k = klo, khi
+        do j = jlo, jhi
+           do i = ilo, ihi
+
+              ! Cell centered values
+              r = q(i,j,k,id  )
+              u = q(i,j,k,id+1)
+              v = q(i,j,k,id+2)
+              w = q(i,j,k,id+3)
+
+              ! TVD slopes in all directions
+              drx = half*dq(i,j,k,id  ,1)
+              dux = half*dq(i,j,k,id+1,1)
+              dvx = half*dq(i,j,k,id+2,1)
+              dwx = half*dq(i,j,k,id+3,1)
+
+              dry = half*dq(i,j,k,id  ,2)
+              duy = half*dq(i,j,k,id+1,2)
+              dvy = half*dq(i,j,k,id+2,2)
+              dwy = half*dq(i,j,k,id+3,2)
+
+              ! Source terms (with transverse derivatives)
+              sr0 = -u*drx-v*dry - (dux+dvy)*r
+              su0 = -u*dux-v*duy - cs2_mf*drx/r
+              sv0 = -u*dvx-v*dvy - cs2_mf*dry/r
+              sw0 = -u*dwx-v*dwy
+
+              ! Cell-centered predicted states
+              r = r + sr0*dtdx
+              u = u + su0*dtdx
+              v = v + sv0*dtdx
+              w = w + sw0*dtdx
+
+              ! Right state at left interface
+              qp(i,j,k,id  ,1) = r - drx
+              qp(i,j,k,id+1,1) = u - dux
+              qp(i,j,k,id+2,1) = v - dvx
+              qp(i,j,k,id+3,1) = w - dwx
+              if(qp(i,j,k,id,1)<smallr)qp(i,j,k,id,1)=q(i,j,k,id)
+
+              ! Left state at right interface
+              qm(i,j,k,id  ,1) = r + drx
+              qm(i,j,k,id+1,1) = u + dux
+              qm(i,j,k,id+2,1) = v + dvx
+              qm(i,j,k,id+3,1) = w + dwx
+              if(qm(i,j,k,id,1)<smallr)qm(i,j,k,id,1)=q(i,j,k,id)
+
+              ! Top state at bottom interface
+              qp(i,j,k,id  ,2) = r - dry
+              qp(i,j,k,id+1,2) = u - duy
+              qp(i,j,k,id+2,2) = v - dvy
+              qp(i,j,k,id+3,2) = w - dwy
+              if(qp(i,j,k,id,2)<smallr)qp(i,j,k,id,2)=q(i,j,k,id)
+
+              ! Bottom state at top interface
+              qm(i,j,k,id  ,2) = r + dry
+              qm(i,j,k,id+1,2) = u + duy
+              qm(i,j,k,id+2,2) = v + dvy
+              qm(i,j,k,id+3,2) = w + dwy
+              if(qm(i,j,k,id,2)<smallr)qm(i,j,k,id,2)=q(i,j,k,id)
+#if MFPSCAL>0
+              ! Dust passive scalars: advected with the dust velocity
+              do ips = 1, mfpscal
+                 drx = half*dq(i,j,k,id+3+ips,1)
+                 dry = half*dq(i,j,k,id+3+ips,2)
+                 sr0 = -q(i,j,k,id+1)*drx-q(i,j,k,id+2)*dry
+                 r   = q(i,j,k,id+3+ips) + sr0*dtdx
+                 qp(i,j,k,id+3+ips,1) = r - drx
+                 if(qp(i,j,k,id+3+ips,1)<zero)qp(i,j,k,id+3+ips,1)=q(i,j,k,id+3+ips)
+                 qm(i,j,k,id+3+ips,1) = r + drx
+                 if(qm(i,j,k,id+3+ips,1)<zero)qm(i,j,k,id+3+ips,1)=q(i,j,k,id+3+ips)
+                 qp(i,j,k,id+3+ips,2) = r - dry
+                 if(qp(i,j,k,id+3+ips,2)<zero)qp(i,j,k,id+3+ips,2)=q(i,j,k,id+3+ips)
+                 qm(i,j,k,id+3+ips,2) = r + dry
+                 if(qm(i,j,k,id+3+ips,2)<zero)qm(i,j,k,id+3+ips,2)=q(i,j,k,id+3+ips)
+              end do
+#endif
+           end do
+        end do
+     end do
+  end do
+#endif
+
+
 end subroutine trace2d
 #endif
 !###########################################################
@@ -863,7 +1042,10 @@ subroutine trace3d(q,dq,qm,qp, &
 #endif
      & dx,dt,iu1,iu2,ju1,ju2,ku1,ku2,params)
   use amr_parameters, only: ndim
-  use hydro_parameters, only: nprim, nener, ie
+  use hydro_parameters, only: nprim, nener, ie, nprim_gas
+#if NFLUID>0
+  use hydro_parameters, only: nfluid, irhomf, mfpscal
+#endif
   use amr_commons, only: hydro_params_t
   use const
   implicit none
@@ -922,13 +1104,22 @@ subroutine trace3d(q,dq,qm,qp, &
 #endif
   real(kind=8)::gamma,smallr,smallc,smallp
   real(kind=8),dimension(1:nener+1)::gamma_rad
-
+#if NFLUID>0
+  integer::ifluid, id
+  real(kind=8)::cs2_mf
+#if MFPSCAL>0
+  integer::ips
+#endif
+#endif
   dtdx=dt/dx
   gamma=params%gamma
   gamma_rad=params%gamma_rad
   smallr=params%smallr
   smallc=params%smallc
   smallp=smallr*smallc**2
+#if NFLUID>0
+  cs2_mf=params%mf_cs**2
+#endif
 #ifdef MHD
   induction=params%induction
 #endif
@@ -1432,7 +1623,7 @@ subroutine trace3d(q,dq,qm,qp, &
 
 #if NVAR>5+NENER
   ! Passive scalars
-  do n = ie+nener+1, nprim
+  do n = ie+nener+1, nprim_gas
      do k = klo, khi
         do j = jlo, jhi
            do i = ilo, ihi
@@ -1457,6 +1648,118 @@ subroutine trace3d(q,dq,qm,qp, &
               if(qp(i,j,k,n,3)<zero)qp(i,j,k,n,3)=q(i,j,k,n)
               qm(i,j,k,n,3) = r + drz  ! Back state
               if(qm(i,j,k,n,3)<zero)qm(i,j,k,n,3)=q(i,j,k,n)
+           end do
+        end do
+     end do
+  end do
+#endif
+
+#if NFLUID>0
+  ! Dust fluids: pressureless predictor (+ mf_cs**2 isothermal term)
+  do ifluid = 1, nfluid
+     id = irhomf(ifluid)+ie-5
+     do k = klo, khi
+        do j = jlo, jhi
+           do i = ilo, ihi
+
+              ! Cell centered values
+              r = q(i,j,k,id  )
+              u = q(i,j,k,id+1)
+              v = q(i,j,k,id+2)
+              w = q(i,j,k,id+3)
+
+              ! TVD slopes in all 3 directions
+              drx = half*dq(i,j,k,id  ,1)
+              dux = half*dq(i,j,k,id+1,1)
+              dvx = half*dq(i,j,k,id+2,1)
+              dwx = half*dq(i,j,k,id+3,1)
+
+              dry = half*dq(i,j,k,id  ,2)
+              duy = half*dq(i,j,k,id+1,2)
+              dvy = half*dq(i,j,k,id+2,2)
+              dwy = half*dq(i,j,k,id+3,2)
+
+              drz = half*dq(i,j,k,id  ,3)
+              duz = half*dq(i,j,k,id+1,3)
+              dvz = half*dq(i,j,k,id+2,3)
+              dwz = half*dq(i,j,k,id+3,3)
+
+              ! Source terms (including transverse derivatives)
+              sr0 = -u*drx-v*dry-w*drz - (dux+dvy+dwz)*r
+              su0 = -u*dux-v*duy-w*duz - cs2_mf*drx/r
+              sv0 = -u*dvx-v*dvy-w*dvz - cs2_mf*dry/r
+              sw0 = -u*dwx-v*dwy-w*dwz - cs2_mf*drz/r
+
+              ! Cell-centered predicted states
+              r = r + sr0*dtdx
+              u = u + su0*dtdx
+              v = v + sv0*dtdx
+              w = w + sw0*dtdx
+
+              ! Right state at left interface
+              qp(i,j,k,id  ,1) = r - drx
+              qp(i,j,k,id+1,1) = u - dux
+              qp(i,j,k,id+2,1) = v - dvx
+              qp(i,j,k,id+3,1) = w - dwx
+              if(qp(i,j,k,id,1)<smallr)qp(i,j,k,id,1)=q(i,j,k,id)
+
+              ! Left state at right interface
+              qm(i,j,k,id  ,1) = r + drx
+              qm(i,j,k,id+1,1) = u + dux
+              qm(i,j,k,id+2,1) = v + dvx
+              qm(i,j,k,id+3,1) = w + dwx
+              if(qm(i,j,k,id,1)<smallr)qm(i,j,k,id,1)=q(i,j,k,id)
+
+              ! Top state at bottom interface
+              qp(i,j,k,id  ,2) = r - dry
+              qp(i,j,k,id+1,2) = u - duy
+              qp(i,j,k,id+2,2) = v - dvy
+              qp(i,j,k,id+3,2) = w - dwy
+              if(qp(i,j,k,id,2)<smallr)qp(i,j,k,id,2)=q(i,j,k,id)
+
+              ! Bottom state at top interface
+              qm(i,j,k,id  ,2) = r + dry
+              qm(i,j,k,id+1,2) = u + duy
+              qm(i,j,k,id+2,2) = v + dvy
+              qm(i,j,k,id+3,2) = w + dwy
+              if(qm(i,j,k,id,2)<smallr)qm(i,j,k,id,2)=q(i,j,k,id)
+
+              ! Back state at front interface
+              qp(i,j,k,id  ,3) = r - drz
+              qp(i,j,k,id+1,3) = u - duz
+              qp(i,j,k,id+2,3) = v - dvz
+              qp(i,j,k,id+3,3) = w - dwz
+              if(qp(i,j,k,id,3)<smallr)qp(i,j,k,id,3)=q(i,j,k,id)
+
+              ! Front state at back interface
+              qm(i,j,k,id  ,3) = r + drz
+              qm(i,j,k,id+1,3) = u + duz
+              qm(i,j,k,id+2,3) = v + dvz
+              qm(i,j,k,id+3,3) = w + dwz
+              if(qm(i,j,k,id,3)<smallr)qm(i,j,k,id,3)=q(i,j,k,id)
+
+#if MFPSCAL>0
+              ! Dust passive scalars: advected with the dust velocity
+              do ips = 1, mfpscal
+                 drx = half*dq(i,j,k,id+3+ips,1)
+                 dry = half*dq(i,j,k,id+3+ips,2)
+                 drz = half*dq(i,j,k,id+3+ips,3)
+                 sr0 = -q(i,j,k,id+1)*drx-q(i,j,k,id+2)*dry-q(i,j,k,id+3)*drz
+                 r   = q(i,j,k,id+3+ips) + sr0*dtdx
+                 qp(i,j,k,id+3+ips,1) = r - drx
+                 if(qp(i,j,k,id+3+ips,1)<zero)qp(i,j,k,id+3+ips,1)=q(i,j,k,id+3+ips)
+                 qm(i,j,k,id+3+ips,1) = r + drx
+                 if(qm(i,j,k,id+3+ips,1)<zero)qm(i,j,k,id+3+ips,1)=q(i,j,k,id+3+ips)
+                 qp(i,j,k,id+3+ips,2) = r - dry
+                 if(qp(i,j,k,id+3+ips,2)<zero)qp(i,j,k,id+3+ips,2)=q(i,j,k,id+3+ips)
+                 qm(i,j,k,id+3+ips,2) = r + dry
+                 if(qm(i,j,k,id+3+ips,2)<zero)qm(i,j,k,id+3+ips,2)=q(i,j,k,id+3+ips)
+                 qp(i,j,k,id+3+ips,3) = r - drz
+                 if(qp(i,j,k,id+3+ips,3)<zero)qp(i,j,k,id+3+ips,3)=q(i,j,k,id+3+ips)
+                 qm(i,j,k,id+3+ips,3) = r + drz
+                 if(qm(i,j,k,id+3+ips,3)<zero)qm(i,j,k,id+3+ips,3)=q(i,j,k,id+3+ips)
+              end do
+#endif
            end do
         end do
      end do
@@ -1502,12 +1805,22 @@ subroutine cmpflxm(qm,im1,im2,jm1,jm2,km1,km2, &
 #if NVAR>5
   integer::n
 #endif
-  real(kind=8)::switch_llf_dmin,switch_llf_pmin
+  real(kind=8)::switch_llf_dmin,switch_llf_pmin,switch_solv,switch_solv_dens
   logical::switch_to_llf
+
+#if NFLUID>0
+  integer::ifluid,id
+  real(kind=8),dimension(1:nvarspec)::qleft_mf,qright_mf,fgdnv_mf
+#if MFPSCAL>0
+  integer::ips
+#endif
+#endif
 
   riemann=params%riemann
   switch_llf_dmin=params%switch_llf_dmin
   switch_llf_pmin=params%switch_llf_pmin
+  switch_solv=params%switch_solv
+  switch_solv_dens=params%switch_solv_dens
 
   xdim=ln-1
 
@@ -1539,11 +1852,17 @@ subroutine cmpflxm(qm,im1,im2,jm1,jm2,km1,km2, &
 #endif
 #if NVAR>5
            ! Other advected quantities
-           do n = ie+1, nprim
+           do n = ie+1, nprim_gas
               qleft (n) = qm(i,j,k,n,xdim)
               qright(n) = qp(i,j,k,n,xdim)
            end do
+#if NFLUID>0
+           ! Dust states: filled by the dust solver
+           qleft (nprim_gas+1:nprim) = 0.0d0
+           qright(nprim_gas+1:nprim) = 0.0d0
 #endif
+#endif
+
 #ifndef MHD
            ! Solve hydro Riemann problem
            if(riemann.eq.solver_llf)then
@@ -1561,6 +1880,14 @@ subroutine cmpflxm(qm,im1,im2,jm1,jm2,km1,km2, &
               switch_to_llf=.false.
               if(switch_llf_dmin.gt.0)switch_to_llf=min(qleft(1),qright(1)).lt.switch_llf_dmin
               if(switch_llf_pmin.gt.0.and.min(qleft(5),qright(5)).lt.switch_llf_pmin)switch_to_llf=.true.
+              if(switch_solv.gt.0)then
+                 if(sum(qleft(6:8)**2).gt.switch_solv*qleft(5).or. &
+                  & sum(qright(6:8)**2).gt.switch_solv*qright(5))switch_to_llf=.true.
+              endif
+              if(switch_solv_dens.gt.0)then
+                 if(qleft(1).gt.switch_solv_dens*qright(1).or. &
+                  & qright(1).gt.switch_solv_dens*qleft(1))switch_to_llf=.true.
+              endif
               if(.not.switch_to_llf)then
                  call riemann_hlld(qleft,qright,fgdnv,params)
               else
@@ -1591,10 +1918,51 @@ subroutine cmpflxm(qm,im1,im2,jm1,jm2,km1,km2, &
 #endif
 #if NVAR>5
            ! Other advected quantities
-           do n = ie+1, nprim
+           do n = ie+1, nprim_gas
               flx(i,j,k,n) = fgdnv(n)
            end do
+
+#if NFLUID>0
+           ! Dust fluxes: one LLFd Riemann problem per dust fluid
+           do ifluid = 1, nfluid
+              id = irhomf(ifluid)+ie-5
+              ! Left state
+              qleft_mf (1) = qm(i,j,k,id      ,xdim) ! Dust density
+              qleft_mf (2) = qm(i,j,k,id+ln-1 ,xdim) ! Normal velocity
+              qleft_mf (3) = qm(i,j,k,id+lt1-1,xdim) ! Tangential velocity 1
+              qleft_mf (4) = qm(i,j,k,id+lt2-1,xdim) ! Tangential velocity 2
+              ! Right state
+              qright_mf(1) = qp(i,j,k,id      ,xdim) ! Dust density
+              qright_mf(2) = qp(i,j,k,id+ln-1 ,xdim) ! Normal velocity
+              qright_mf(3) = qp(i,j,k,id+lt1-1,xdim) ! Tangential velocity 1
+              qright_mf(4) = qp(i,j,k,id+lt2-1,xdim) ! Tangential velocity 2
+#if MFPSCAL>0
+              do ips = 1, mfpscal
+                 qleft_mf (4+ips) = qm(i,j,k,id+3+ips,xdim) ! Passive scalars
+                 qright_mf(4+ips) = qp(i,j,k,id+3+ips,xdim)
+              end do
 #endif
+              ! Solve dust Riemann problem
+              if(params%mf_common_hydro.and.riemann.eq.solver_hll)then
+                 call riemann_hll_mf(qleft,qright,qleft_mf,qright_mf,fgdnv_mf,params)
+              else
+                 call riemann_llf_mf(qleft_mf,qright_mf,fgdnv_mf,params)
+              endif
+              ! Dust fluxes
+              flx(i,j,k,id      ) = fgdnv_mf(1) ! Dust mass
+              flx(i,j,k,id+ln-1 ) = fgdnv_mf(2) ! Normal momentum
+              flx(i,j,k,id+lt1-1) = fgdnv_mf(3) ! Transverse momentum 1
+              flx(i,j,k,id+lt2-1) = fgdnv_mf(4) ! Transverse momentum 2
+#if MFPSCAL>0
+              do ips = 1, mfpscal
+                 flx(i,j,k,id+3+ips) = fgdnv_mf(4+ips)    ! Passive scalars
+              end do
+#endif
+           end do
+#endif
+
+#endif
+           
            ! Normal velocity
            tmp(i,j,k,1) = half*(qleft(2)+qright(2))
            ! Internal energy flux
@@ -1742,7 +2110,10 @@ subroutine ctoprim(uin,q,c,gravin, &
 #endif
      & dt,iu1,iu2,ju1,ju2,ku1,ku2,params)
   use amr_parameters, only: ndim
-  use hydro_parameters, only: nvar, nprim, nener, ie
+  use hydro_parameters, only: nvar, nvar_gas, nprim, nener, ie
+#if NFLUID>0
+  use hydro_parameters, only: nfluid, irhomf, mfpscal
+#endif
   use amr_commons, only: hydro_params_t
   use const
   implicit none
@@ -1762,6 +2133,13 @@ subroutine ctoprim(uin,q,c,gravin, &
   real(kind=8)::eint, dtxhalf, oneoverrho
   real(kind=8)::ekin, erad, emag
   integer ::i, j, k
+#if NFLUID>0
+  integer ::ifluid
+  real(kind=8)::oneoverrhod
+#if MFPSCAL>0
+  integer ::ips
+#endif
+#endif
 #if NENER>0
   integer ::irad
 #endif
@@ -1886,7 +2264,7 @@ subroutine ctoprim(uin,q,c,gravin, &
 
 #if NVAR>5+NENER
   ! Passive scalar
-  do n = 1, nvar-5-nener
+  do n = 1, nvar_gas-5-nener
      do k = ku1, ku2
         do j = ju1, ju2
            do i = iu1, iu2
@@ -1897,6 +2275,37 @@ subroutine ctoprim(uin,q,c,gravin, &
      end do
   end do
 #endif
+
+#if NFLUID>0
+  ! Dust primitive variables: rho_d, v_d (gas index + ie-5)
+  do ifluid = 1, nfluid
+     do k = ku1, ku2
+        do j = ju1, ju2
+           do i = iu1, iu2
+              q(i,j,k,irhomf(ifluid)+ie-5) = max(uin(i,j,k,irhomf(ifluid)),smallr)
+              oneoverrhod = one/q(i,j,k,irhomf(ifluid)+ie-5)
+              q(i,j,k,irhomf(ifluid)+ie-4) = uin(i,j,k,irhomf(ifluid)+1)*oneoverrhod + gravin(i,j,k,1)*dtxhalf
+#if NDIM>1
+              q(i,j,k,irhomf(ifluid)+ie-3) = uin(i,j,k,irhomf(ifluid)+2)*oneoverrhod + gravin(i,j,k,2)*dtxhalf
+#else
+              q(i,j,k,irhomf(ifluid)+ie-3) = uin(i,j,k,irhomf(ifluid)+2)*oneoverrhod
+#endif
+#if NDIM>2
+              q(i,j,k,irhomf(ifluid)+ie-2) = uin(i,j,k,irhomf(ifluid)+3)*oneoverrhod + gravin(i,j,k,3)*dtxhalf
+#else
+              q(i,j,k,irhomf(ifluid)+ie-2) = uin(i,j,k,irhomf(ifluid)+3)*oneoverrhod
+#endif
+#if MFPSCAL>0
+              do ips = 1, mfpscal
+                 q(i,j,k,irhomf(ifluid)+ie-2+ips) = uin(i,j,k,irhomf(ifluid)+3+ips)*oneoverrhod
+              end do
+#endif
+           end do
+        end do
+     end do
+  end do
+#endif
+
 
 end subroutine ctoprim
 !###########################################################

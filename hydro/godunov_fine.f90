@@ -248,10 +248,14 @@ subroutine godfine1(s,ind_grid,ilevel,h)
   use ramses_commons, only: ramses_t
   use nbors_utils
   use hydro_commons
+  use nimhd_ambipolar, only: cmpambip
   implicit none
   type(ramses_t)::s
   integer::ind_grid,ilevel
   type(hydro_kernel_t)::h
+#if defined(MHD) && NDIM==3
+  real(kind=8),dimension(h%iu1:h%iu2,h%ju1:h%ju2,h%ku1:h%ku2)::dEad  ! AD energy source
+#endif
   !-------------------------------------------------------------------
   ! This routine gathers first hydro variables from neighboring grids
   ! to set initial conditions in a 6x6x6 grid. It interpolate from
@@ -663,6 +667,17 @@ subroutine godfine1(s,ind_grid,ilevel,h)
        & h%if1,h%if2,h%jf1,h%jf2,h%kf1,h%kf2,&
        & s%h_params)
 
+#if defined(MHD) && NDIM==3
+  !-----------------------------------------------
+  ! Ambipolar diffusion EMF
+  !-----------------------------------------------
+  if(r%nambipolar==1)then
+     call cmpambip(h%qloc,h%bf,h%emfx,h%emfy,h%emfz,dx,g%dtnew(ilevel),&
+          & h%iu1,h%iu2,h%ju1,h%ju2,h%ku1,h%ku2,&
+          & h%if1,h%if2,h%jf1,h%jf2,h%kf1,h%kf2,size(h%qloc,4),&
+          & r%nminitimestep,r%coefad,s%nimhd,dEad,merge(r%ipsi_ionis+ie-5,0,r%ipsi_ionis>0))
+  endif
+#endif
   !-------------------------------------------------
   ! Reset flux along direction at refined interfaces
   !-------------------------------------------------
@@ -782,6 +797,10 @@ subroutine godfine1(s,ind_grid,ilevel,h)
                                & (h%flux(i3   ,j3   ,k3   ,ivar,idim) &
                                & -h%flux(i3+i0,j3+j0,k3+k0,ivar,idim))
                        end do
+#if defined(MHD) && NDIM==3
+                       ! AD energy source (added once, with idim=1)
+                       if(idim==1.and.r%nambipolar==1)m%unew(ind_son,5,ichild)=m%unew(ind_son,5,ichild)+dEad(i3,j3,k3)
+#endif
 #if NVAR>5
                        do ivar=6,nvar
                           m%unew(ind_son,ivar,ichild)=m%unew(ind_son,ivar,ichild)+ &

@@ -348,6 +348,7 @@ subroutine output_compil(filename)
 #define CPAW 22
 #define CR_LOOP 23
 #define BELTRAMI 24
+#define COLLAPSE_ISM 25
 #if INIT==COEUR
   write(11,'(" INIT = COEUR")')
 #elif INIT==INSTA
@@ -372,6 +373,8 @@ subroutine output_compil(filename)
   write(11,'(" INIT = ALFVENWAVE")')
 #elif INIT==COLLAPSE
   write(11,'(" INIT = COLLAPSE")')
+#elif INIT==COLLAPSE_ISM
+  write(11,'(" INIT = COLLAPSE_ISM")')
 #elif INIT==CPAW
   write(11,'(" INIT = CPAW")')
 #elif INIT==CR_LOOP

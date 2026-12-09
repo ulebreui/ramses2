@@ -180,6 +180,26 @@ module amr_commons
      character(LEN=10)::nimhd_solver='unsplit'      ! Non-ideal MHD solver: unsplit, explicit, sts
      character(LEN=10)::nimhd_split='strang'        ! Operator splitting: strang or godunov
      logical::nimhd_composite=.false.               ! All levels diffused together (nsubcycle=1)
+
+     ! Ambipolar diffusion in the unsplit CPU solver (RAMSES_ISM, &NONIDEALMHD_PARAMS)
+     integer::nambipolar=0                          ! 1: ambipolar diffusion on
+     integer::ntestDADM=2                           ! 1: C-shock coefficient, 2: self-consistent ionisation
+     real(kind=8)::gammaAD=1.0d0                    ! Drag coefficient (ntestDADM=1)
+     real(kind=8)::rhoi0=1.0d0                      ! Ion density (ntestDADM=1)
+     real(kind=8)::coefad=0.1d0                     ! Safety factor of the AD time step
+     integer::nminitimestep=0                       ! 1: AD time step >= coefalfven*dt_hydro
+     real(kind=8)::coefalfven=1.d-10                ! Threshold coefficient
+     real(kind=8)::rho_threshold=1.d-10             ! Density floor for the coefficient (code units)
+     real(kind=8)::mu_gas=2.31d0                    ! Mean molecular weight for T = mu*T2
+     logical::self_consistent_ionis=.false.         ! Charges from the equilibrium solver
+     real(kind=8)::plaw_mrn=3.5d0                   ! MRN power law
+     real(kind=8)::grainsize_min_ion=5d-7           ! Min grain size (cm)
+     real(kind=8)::grainsize_max_ion=250d-7         ! Max grain size (cm)
+     real(kind=8)::zeta_ionis_default=5d-17         ! CR ionisation rate (s-1)
+     real(kind=8)::epsilon_ionis=1d-6               ! Tolerance of the charge solver
+     integer::use_x2d=0                             ! 1: resistivity table resnh.dat (ntestDADM=0)
+     integer::ipsi_ionis=0                          ! Passive scalar of -rho*psi (ntestDADM=2 warm start)
+
      real(kind=8),dimension(1:nener+1)::gamma_rad=1.33333333334d0
      logical ::induction=.false.
      logical ::entropy=.false.
@@ -193,6 +213,33 @@ module amr_commons
      integer::riemann2d=0
      real(kind=8)::switch_llf_dmin=-1
      real(kind=8)::switch_llf_pmin=-1
+     real(kind=8)::switch_solv=-1        ! LLF if B^2/P > switch_solv (<=0: off)
+     real(kind=8)::switch_solv_dens=-1   ! LLF if rho_L/rho_R > switch_solv_dens or < 1/switch_solv_dens (<=0: off)
+#if NFLUID>0
+     real(kind=8)::mf_cs=0.0d0           ! Dust sound speed in code units (0: pressureless), &MF_PARAMS
+     logical::mf_common_hydro=.false.      ! Common HLL solver gas/dust (HLLgd), needs riemann='hll'
+     integer::mf_common_hydro_switch=0     ! 0: automatic switch to LLFd, 1: always LLFd, -1: always the gas fan
+     real(kind=8),dimension(1:nfluid)::mf_dust2gas=0.01d0 ! Dust-to-gas mass ratio of each fluid
+     ! Drag (RAMSES_ISM names)
+     integer::mf_drag_solver=0             ! 0: no drag, -1: first-order implicit (Krapp & Benitez-Llambay 2020)
+     logical::mf_backreaction=.true.       ! Drag of the dust on the gas
+     logical::mf_gasheating=.false.        ! Friction heating deposited in the gas internal energy
+     logical::mf_kwok_drag_correction=.false. ! Kwok (1975) correction of the stopping time
+     real(kind=8),dimension(1:nfluid)::mf_grainsize=1d-5  ! Grain size [cm]
+     real(kind=8),dimension(1:nfluid)::mf_graindens=1d0   ! Intrinsic grain density [g/cm3]
+     real(kind=8),dimension(1:nfluid)::Kdrag_dustywave=0.0d0 ! >0: constant drag coefficient, ts=rho_d/Kdrag
+     logical::mf_scal_size=.false.          ! Grain size of each fluid as a passive scalar (MFPSCAL>=1)
+     logical::mf_scal_dens=.false.          ! Grain density of each fluid as a passive scalar
+     integer,dimension(1:nfluid)::ismf=0    ! Index in uold of the grain size scalar (0: none)
+     integer,dimension(1:nfluid)::idensmf=0 ! Index in uold of the grain density scalar (0: none)
+     ! Dusty wave and advection tests (RAMSES_ISM names)
+     integer::dir_dustywave=1              ! Direction: 1 x, 2 y, 3 z
+     real(kind=8)::k_dustywave=1.0d0       ! Reduced wave vector
+     real(kind=8)::v0_dustywave=1.0d-2     ! Velocity amplitude
+     real(kind=8)::cs0_dustywave=1.0d0     ! Gas sound speed
+     real(kind=8)::rho0_dustywave=1.0d0    ! Background gas density
+     real(kind=8)::drho_dustywave=1.0d-2   ! Density perturbation amplitude
+#endif
      real(kind=8),dimension(1:3)::constant_gravity
      integer::inener,ientropy,imetal,iturb,ichem,iecr
 
@@ -269,6 +316,17 @@ module amr_commons
      real(kind=8),dimension(1:MAXREGION)::length_y=1.d10
      real(kind=8),dimension(1:MAXREGION)::length_z=1.d10
      real(kind=8),dimension(1:MAXREGION)::exp_region=2.0
+
+     ! Dense core collapse (INIT=COLLAPSE, RAMSES_ISM bb_test)
+     real(kind=8)::mass_c=1.0d0            ! Core mass [Msun]
+     real(kind=8)::alpha_dense_core=0.5d0  ! E_th/E_grav
+     real(kind=8)::beta_dense_core=0.0d0   ! E_rot/E_grav
+     real(kind=8)::crit=0.0d0              ! 1/mu
+     real(kind=8)::delta_rho=0.0d0         ! m=2 perturbation amplitude
+     real(kind=8)::contrast=100.0d0        ! Core/ambient density contrast
+     real(kind=8)::theta_mag=0.0d0         ! Angle (deg) between rotation axis and B
+     real(kind=8)::Mach=0.0d0              ! Turbulent Mach number (reads init_turb.data)
+
 
      ! Initial conditions hydro variables
      real(kind=8),dimension(1:MAXREGION)::d_region=0.
@@ -484,6 +542,7 @@ module amr_commons
 
      ! Black hole parameters
      integer::accretion_type = 0 ! 0: None, 1: Bondi
+     real(kind=8)::c_acc = 1.0d0 ! Fraction of the excess above threshold accreted per step (accretion_type=3)
      real(kind=8)::acc_sink_boost = 1.0d0 ! Boost for bondi accretion
      logical::bondi_use_vrel = .true. ! Whether to use the relative sink velocity for BHL accretion
      real(kind=8)::eddington_cap = -1 ! Factor of Eddington rate to cap accretion at
@@ -694,7 +753,12 @@ module amr_commons
      real(kind=8)::courant_factor
      real(kind=8)::smax_cap=huge(1.0d0)   ! Cap on the LLF and HLL wave speeds, set to courant_factor*dx/dt in unsplit
      real(kind=8)::difmag
-     real(kind=8)::switch_llf_dmin,switch_llf_pmin
+     real(kind=8)::switch_llf_dmin,switch_llf_pmin,switch_solv,switch_solv_dens
+#if NFLUID>0
+     real(kind=8)::mf_cs
+     logical::mf_common_hydro
+     integer::mf_common_hydro_switch
+#endif
 #ifdef MHD
      real(kind=8)::etamag
      logical::induction
@@ -945,6 +1009,13 @@ contains
     h_params%difmag=r%difmag
     h_params%switch_llf_dmin=r%switch_llf_dmin
     h_params%switch_llf_pmin=r%switch_llf_pmin
+    h_params%switch_solv=r%switch_solv
+    h_params%switch_solv_dens=r%switch_solv_dens
+#if NFLUID>0
+    h_params%mf_cs=r%mf_cs
+    h_params%mf_common_hydro=r%mf_common_hydro
+    h_params%mf_common_hydro_switch=r%mf_common_hydro_switch
+#endif
 #ifdef MHD
     h_params%etamag=r%etamag
     h_params%induction=r%induction

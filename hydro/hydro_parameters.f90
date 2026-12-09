@@ -21,6 +21,36 @@ module hydro_parameters
   integer,parameter::ie=5
 #endif
 
+  ! Multifluid dust: nfluid fluids stored at the end of uold,
+  ! each with (rho_d, rho_d vx, rho_d vy, rho_d vz, mfpscal scalars)
+#ifdef NFLUID
+  integer,parameter::nfluid=NFLUID
+#else
+  integer,parameter::nfluid=0
+#endif
+#ifdef MFPSCAL
+  integer,parameter::mfpscal=MFPSCAL
+#else
+  integer,parameter::mfpscal=0
+#endif
+  integer,parameter::nvarspec=4+mfpscal          ! variables per dust fluid
+  integer,parameter::nvarflu=nfluid*nvarspec      ! all dust variables
+  integer,parameter::nvar_gas=nvar-nvarflu        ! last gas variable in uold
+  integer,parameter::nprim_gas=nprim-nvarflu      ! last gas variable in q
+#if NFLUID>0
+  ! Multifluid indices in uold (RAMSES_ISM names), fluid after fluid
+  integer,private::i_mf
+  integer,parameter,dimension(1:nfluid)::irhomf=[(nvar_gas+(i_mf-1)*nvarspec+1,i_mf=1,nfluid)]
+  integer,parameter,dimension(1:nfluid)::ivmfx=irhomf+1
+  integer,parameter,dimension(1:nfluid)::ivmfy=irhomf+2
+  integer,parameter,dimension(1:nfluid)::ivmfz=irhomf+3
+#if MFPSCAL>0
+  ! Passive scalars of each fluid: ipscalmf(ifluid,ip)=irhomf(ifluid)+3+ip
+  integer,private::j_mf
+  integer,parameter,dimension(1:nfluid,1:mfpscal)::ipscalmf= &
+       & reshape([((irhomf(i_mf)+3+j_mf,i_mf=1,nfluid),j_mf=1,mfpscal)],[nfluid,mfpscal])
+#endif
+#endif
 #ifdef NION
   integer,parameter::nion=NION  ! # of ionization fractions species
 #else

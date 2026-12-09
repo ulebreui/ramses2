@@ -292,7 +292,10 @@ end subroutine input_hydro_vecpot
 !#########################################################################
 subroutine cons_from_prim(r,g,m,ilevel)
   use amr_parameters, only: ndim, twotondim, nvector
-  use hydro_parameters, only: nvar, nener
+  use hydro_parameters, only: nvar, nener,nvar_gas
+#if NFLUID>0
+  use hydro_parameters, only: nfluid, irhomf, mfpscal
+#endif  
   use amr_commons, only: run_t,global_t,mesh_t
   implicit none
   type(run_t)::r
@@ -303,6 +306,9 @@ subroutine cons_from_prim(r,g,m,ilevel)
   ! Convert primitive to conservative variables
   !--------------------------------------------
   integer::igrid,ind,idim,i,ivar,irad
+#if NFLUID>0
+  integer::ifluid
+#endif
   real(kind=8)::rr,vx,vy,vz,pp
   real(kind=8)::bx,by,bz
   real(kind=8)::eint,ekin,emag,erad
@@ -347,9 +353,20 @@ subroutine cons_from_prim(r,g,m,ilevel)
         end do
 #if NVAR>5+NENER
         ! Compute passive scalar density
-        do ivar=6+nener,nvar
+        do ivar=6+nener,nvar_gas
            m%uold(ind,ivar,igrid)=rr*m%uold(ind,ivar,igrid)
         enddo
+#endif
+#if NFLUID>0
+        ! Dust: (rho_d, v_d) -> (rho_d, rho_d v_d)
+        do ifluid=1,nfluid
+           m%uold(ind,irhomf(ifluid)+1:irhomf(ifluid)+3,igrid)= &
+                & m%uold(ind,irhomf(ifluid),igrid)*m%uold(ind,irhomf(ifluid)+1:irhomf(ifluid)+3,igrid)
+#if MFPSCAL>0
+           m%uold(ind,irhomf(ifluid)+4:irhomf(ifluid)+3+mfpscal,igrid)= &
+                & m%uold(ind,irhomf(ifluid),igrid)*m%uold(ind,irhomf(ifluid)+4:irhomf(ifluid)+3+mfpscal,igrid)
+#endif
+        end do
 #endif
      end do
      ! End loop over cells
@@ -364,7 +381,10 @@ end subroutine cons_from_prim
 !#########################################################################
 subroutine prim_from_cons(r,g,m,ilevel)
   use amr_parameters, only: ndim, twotondim, nvector
-  use hydro_parameters, only: nvar, nener
+  use hydro_parameters, only: nvar, nener,nvar_gas
+#if NFLUID>0
+  use hydro_parameters, only: nfluid, irhomf,mfpscal
+#endif
   use amr_commons, only: run_t, global_t, mesh_t
   implicit none
   type(run_t)::r
@@ -375,6 +395,9 @@ subroutine prim_from_cons(r,g,m,ilevel)
   ! Convert primitive to conservative variables
   !--------------------------------------------
   integer::igrid,ind,idim,i,ivar,irad
+#if NFLUID>0
+  integer::ifluid
+#endif
   real(kind=8)::rr,vx,vy,vz,pp
   real(kind=8)::bx,by,bz
   real(kind=8)::eint,ekin,emag,erad,etot
@@ -419,9 +442,21 @@ subroutine prim_from_cons(r,g,m,ilevel)
         m%uold(ind,5,igrid)=pp
 #if NVAR>5+NENER
         ! Compute passive scalar mass fraction
-        do ivar=6+nener,nvar
+        do ivar=6+nener,nvar_gas
            m%uold(ind,ivar,igrid)=m%uold(ind,ivar,igrid)/rr
         enddo
+#endif
+#if NFLUID>0
+        ! Dust: (rho_d, rho_d v_d) -> (rho_d, v_d)
+        do ifluid=1,nfluid
+           rr=max(m%uold(ind,irhomf(ifluid),igrid),r%smallr)
+           m%uold(ind,irhomf(ifluid)+1:irhomf(ifluid)+3,igrid)= &
+                & m%uold(ind,irhomf(ifluid)+1:irhomf(ifluid)+3,igrid)/rr
+#if MFPSCAL>0
+           m%uold(ind,irhomf(ifluid)+4:irhomf(ifluid)+3+mfpscal,igrid)= &
+                & m%uold(ind,irhomf(ifluid)+4:irhomf(ifluid)+3+mfpscal,igrid)/rr
+#endif
+        end do
 #endif
      end do
      ! End loop over cells

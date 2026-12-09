@@ -106,6 +106,15 @@ subroutine m_newdt_fine(pst,ilevel)
      g%eint_tot=g%eint_tot+out_courant_fine%eint
      g%emag_tot=g%emag_tot+out_courant_fine%emag
      g%dtnew(ilevel)=MIN(real(g%dtnew(ilevel),kind=8),out_courant_fine%dt)
+     ! Ambipolar diffusion time step
+     if(r%nambipolar==1)then
+        if(r%nminitimestep==1)then
+           g%dtnew(ilevel)=MIN(real(g%dtnew(ilevel),kind=8), &
+                & MAX(out_courant_fine%dt_ad,r%coefalfven*out_courant_fine%dt))
+        else
+           g%dtnew(ilevel)=MIN(real(g%dtnew(ilevel),kind=8),out_courant_fine%dt_ad)
+        endif
+     endif
   endif
 
   ! Dust gyro-frequency timestep constraint (MHD + dust only)

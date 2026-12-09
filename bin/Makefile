@@ -32,6 +32,8 @@ N_SULFUR_IONS = 0
 N_IRON_IONS = 0
 NION = 0
 NPSCAL = 0
+NFLUID = 0
+MFPSCAL = 0
 NRTGRP = 1
 NCRGRP = 1
 NHILBERT = 1
@@ -64,7 +66,8 @@ ifeq ($(DO_CR),1)
    NENER := $(NENER)+$(NCRGRP)
    DEFINES += -DMHD -DDO_CR -DNCRGRP=$(NCRGRP)
 endif
-NVAR := $(NHYDRO)+$(NENER)+$(NPSCAL)+$(NMETAL)+$(NION)
+NVARFLU := $(NFLUID)*4+$(NFLUID)*$(MFPSCAL)
+NVAR := $(NHYDRO)+$(NENER)+$(NPSCAL)+$(NMETAL)+$(NION)+$(NVARFLU)
 #############################################################################
 # Collect git version and Makefile options
 GITBRANCH = $(shell git rev-parse --abbrev-ref HEAD)
@@ -73,6 +76,7 @@ GITREPO = $(shell git config --get remote.origin.url)
 BUILDDATE = $(shell date +"%D-%T")
 BUILDCOMMAND = ${MAKE} ${MAKEFLAGS}
 DEFINES += -DNDIM=$(NDIM)
+DEFINES += -DNFLUID=$(NFLUID) -DMFPSCAL=$(MFPSCAL)
 ifeq ($(HYDRO),1)
    DEFINES += -DNVAR=$(NVAR)
 endif
@@ -322,13 +326,13 @@ endif
 LIBS += $(LIBMPI) $(LIBFFTW)
 #############################################################################
 # Sources directories are searched in this exact order
-VPATH = $(PATCH):$(GPU_PATH):$(METAL_PATH):../feedback:../sink:../star:../cooling:../turb:../hydro:../pm:../poisson:../amr:../clump:../mdl1:../rt:../cr:../lightcone:../core
+VPATH = $(PATCH):$(GPU_PATH):$(METAL_PATH):../feedback:../sink:../star:../cooling:../turb:../hydro:../pm:../poisson:../amr:../clump:../mdl1:../rt:../cr:../lightcone:../core:../multifluid
 #############################################################################
 # Modules
 MODOBJ = color_module.o amr_parameters.o hydro_parameters.o rt_parameters.o cr_parameters.o oct_commons.o \
 	 hash.o pm_parameters.o pm_commons.o hilbert.o domain_hilbert.o \
 	 hydro_commons.o rt_commons.o cr_commons.o amr_commons.o poisson_parameters.o rngstream.o \
-	 constants.o cooling_module.o cooling_module_ism.o init_cooling.o \
+	 constants.o cooling_module.o cooling_module_ism.o init_cooling.o nimhd_ionisation.o nimhd_ambipolar.o \
 	 coolrates_module.o \
 	 collisional_ionization_module.o recombination_module.o \
 	 cosmic_ray_ionization_module.o photoionization_UVB_module.o dust_recombination_module.o \
@@ -364,8 +368,8 @@ MODOBJ +=  multigrid_fine_coarse.o rho_fine.o upload.o init_xion.o \
 	 input_part_restart.o input_part_ramses.o input_part_gadget.o input_part.o input_hydro_grafic.o \
 	 interpol_hydro.o update_time.o timer.o init_refine_basegrid.o load_balance.o refine_utils.o \
 	 grav_ana.o interpol_phi.o phi_fine_cg.o force_fine.o poisson_flag.o multigrid_fine_commons.o \
-	 boundana.o cr_boundana.o godunov_utils.o write_screen.o courant_fine.o newdt_fine.o \
-	 godunov_fine.o umuscl.o synchro_hydro_fine.o source_hydro_fine.o cooling_fine.o \
+	 boundana.o cr_boundana.o godunov_utils.o mf_godunov_utils.o write_screen.o courant_fine.o newdt_fine.o \
+	 godunov_fine.o multifluid_drag.o umuscl.o synchro_hydro_fine.o source_hydro_fine.o cooling_fine.o \
 	 input_hydro_condinit.o input_hydro_gadget.o init_flow_fine.o \
 	 condinit.o vecpotentialinit.o init_refine_adaptive.o init_refine_restart.o \
 	 init_refine_ramses.o title.o units.o move_fine.o rho_ana.o \

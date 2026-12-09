@@ -215,6 +215,19 @@ subroutine m_read_params(pst)
   real(kind=8),dimension(1:MAXREGION)::length_z=1.E10
   real(kind=8),dimension(1:MAXREGION)::exp_region=2.0
 
+
+  ! Dense core collapse (INIT=COLLAPSE, RAMSES_ISM bb_test)
+  real(kind=8)::mass_c=1.0d0            ! Core mass [Msun]
+  real(kind=8)::alpha_dense_core=0.5d0  ! E_th/E_grav
+  real(kind=8)::beta_dense_core=0.0d0   ! E_rot/E_grav
+  real(kind=8)::crit=0.0d0              ! 1/mu
+  real(kind=8)::delta_rho=0.0d0         ! m=2 perturbation amplitude
+  real(kind=8)::contrast=100.0d0        ! Core/ambient density contrast
+  real(kind=8)::theta_mag=0.0d0
+  real(kind=8)::Mach=0.0d0
+  real(kind=8)::r0_box=0.0d0   ! >0: boxlen = r0_box*r0 (COLLAPSE_ISM)
+
+
   ! Initial condition files for each level
   logical::multiple=.false.
   character(LEN=20)::filetype='ascii'
@@ -330,6 +343,30 @@ subroutine m_read_params(pst)
   real(kind=8)::nimhd_alpha=0.5d0
   character(LEN=10)::nimhd_solver='unsplit'
   character(LEN=10)::nimhd_split='strang'
+
+  ! Ambipolar diffusion in the unsplit CPU solver (&NONIDEALMHD_PARAMS)
+  integer::nambipolar=0,ntestDADM=2,nminitimestep=0,use_x2d=0,ipsi_ionis=0
+  real(kind=8)::gammaAD=1.0d0,rhoi0=1.0d0,coefad=0.1d0,coefalfven=1.d-10,rho_threshold=1.d-10,mu_gas=2.31d0
+  logical::self_consistent_ionis=.false.
+  real(kind=8)::plaw_mrn=3.5d0,grainsize_min_ion=5d-7,grainsize_max_ion=250d-7
+  real(kind=8)::zeta_ionis_default=5d-17,epsilon_ionis=1d-6
+
+#if NFLUID>0
+  ! Multifluid dust (&MF_PARAMS, port of RAMSES_ISM)
+  real(kind=8)::mf_cs=0.0d0
+  logical::mf_common_hydro=.false.
+  integer::mf_common_hydro_switch=0
+  real(kind=8),dimension(1:nfluid)::mf_dust2gas=0.01d0
+  integer::mf_drag_solver=0
+  logical::mf_backreaction=.true.,mf_gasheating=.false.,mf_kwok_drag_correction=.false.
+  logical::mf_scal_size=.false.,mf_scal_dens=.false.
+  integer::ifluid,ipscal_ref
+  real(kind=8),dimension(1:nfluid)::mf_grainsize=1d-5,mf_graindens=1d0,Kdrag_dustywave=0.0d0
+  integer::dir_dustywave=1
+  real(kind=8)::k_dustywave=1.0d0,v0_dustywave=1.0d-2,cs0_dustywave=1.0d0
+  real(kind=8)::rho0_dustywave=1.0d0,drho_dustywave=1.0d-2
+#endif
+
   real(kind=8)::smallc=1.d-10
   real(kind=8)::smallr=1.d-10
   character(LEN=10)::scheme='muscl'
@@ -344,6 +381,8 @@ subroutine m_read_params(pst)
   real(kind=8),dimension(1:3)::constant_gravity=0.0d0
   real(kind=8)::switch_llf_dmin=-1
   real(kind=8)::switch_llf_pmin=-1
+  real(kind=8)::switch_solv=-1
+  real(kind=8)::switch_solv_dens=-1
   real(kind=8)::smagorinsky_lilly_constant=1.0d0
 
   ! Non-thernal energies and passive scalars index
@@ -552,6 +591,7 @@ subroutine m_read_params(pst)
 
   ! Sink accretion parameters
   integer::accretion_type = 0 ! 0: None, 1: Bondi, 2: Flux
+  real(kind=8)::c_acc = 1.0d0 ! Fraction of the excess accreted per step (accretion_type=3)
   real(kind=8)::acc_sink_boost = 1.0d0 ! Boost for bondi accretion
   logical::bondi_use_vrel = .true. ! Whether to use the relative sink velocity for BHL accretion
   real(kind=8)::eddington_cap = -1 ! Factor of Eddington rate to cap accretion at
@@ -655,6 +695,7 @@ subroutine m_read_params(pst)
        & ,x_center,y_center,z_center,aexp_ini,delta_ini,omega_b,omega_m,omega_l,h0 &
        & ,length_x,length_y,length_z,exp_region,boxlen_ini &
        & ,ic_scale_l,ic_scale_v,ic_scale_m &
+       & ,mass_c,alpha_dense_core,beta_dense_core,crit,delta_rho,contrast,theta_mag,Mach,r0_box &
 #if NENER>0
        & ,prad_region &
 #endif
@@ -683,7 +724,7 @@ subroutine m_read_params(pst)
   namelist/hydro_params/gamma,courant_factor,smallr,smallc &
        & ,slope_type,slope_mag_type,difmag,etamag,eta_ohm,eta_ad,nimhd_solver,nimhd_split,nimhd_courant,nimhd_alpha,gamma_rad &
        & ,dual_energy,T2_fix,induction,entropy,sgs_turb,equilibrium_sgs,riemann,riemann2d,constant_gravity &
-       & ,niter_riemann,scheme,switch_llf_dmin,switch_llf_pmin,smagorinsky_lilly_constant,uct_chunk_octs
+       & ,niter_riemann,scheme,switch_llf_dmin,switch_llf_pmin,switch_solv,switch_solv_dens,smagorinsky_lilly_constant,uct_chunk_octs
   ! Grid refinement parameters
   namelist/refine_params/x_refine,y_refine,z_refine,r_refine &
        & ,a_refine,b_refine,exp_refine,jeans_refine,mass_cut_refine &
@@ -755,7 +796,7 @@ subroutine m_read_params(pst)
        & ,sink_nstar_frac,sink_mseed,sink_delta_tout &
        & ,sink_form,sink_merge,verbose_sink,sink_dump,drag_sink,nstep_per_sink
   ! Black Hole accretion parameters
-  namelist/sink_accretion_params/accretion_type,acc_sink_boost,bondi_use_vrel,use_rho_inf &
+  namelist/sink_accretion_params/accretion_type,c_acc,acc_sink_boost,bondi_use_vrel,use_rho_inf &
        & ,eddington_cap,sink_b_spline_order,bondi_use_gas_mass,use_bondi_lambda &
        & ,t_start_black_hole,use_local_bondi_rate,static_sink &
        & ,sink_fix_mass,eddington_floor,mass_weighting,momentum_conserving &
@@ -788,6 +829,18 @@ subroutine m_read_params(pst)
   namelist/turb_params/turb, turb_seed, comp_frac,&
        & forcing_power_spectrum, turb_T, turb_Ndt, turb_rms, turb_min_rho
 
+  ! Ambipolar diffusion in the unsplit CPU solver (port of RAMSES_ISM)
+  namelist/nonidealmhd_params/nambipolar,ntestDADM,gammaAD,rhoi0,coefad,nminitimestep,coefalfven &
+       & ,rho_threshold,mu_gas,self_consistent_ionis,plaw_mrn,grainsize_min_ion,grainsize_max_ion &
+       & ,zeta_ionis_default,epsilon_ionis,use_x2d
+
+#if NFLUID>0
+  ! Multifluid parameters
+  namelist/mf_params/mf_cs,mf_dust2gas,mf_common_hydro,mf_common_hydro_switch &
+       & ,mf_drag_solver,mf_backreaction,mf_gasheating,mf_kwok_drag_correction &
+       & ,mf_grainsize,mf_graindens,Kdrag_dustywave,mf_scal_size,mf_scal_dens &
+       & ,dir_dustywave,k_dustywave,v0_dustywave,cs0_dustywave,rho0_dustywave,drho_dustywave
+#endif
   associate(s=>pst%s)
 
   !--------------------------------------------------
@@ -1121,7 +1174,14 @@ subroutine m_read_params(pst)
   rewind(1)
   read(1,NML=dust_params,END=118)
 118 continue
-
+  rewind(1)
+  read(1,NML=nonidealmhd_params,END=119)
+119 continue
+#if NFLUID>0
+  rewind(1)
+  read(1,NML=mf_params,END=120)
+120 continue
+#endif
   ! Compute maximum number of star, sink and tree particles
   if(nstarmax==0)then
      nstarmax=int(nstartot/int(s%g%ncpu,kind=8),kind=4)
@@ -1271,6 +1331,38 @@ subroutine m_read_params(pst)
      write(*,*)'Modify NVAR and recompile'
      nml_ok=.false.
   endif
+
+#if NFLUID>0
+  !--------------------------------------------------
+  ! Check for multifluid dust: modules not yet adapted
+  ! (they would treat the dust variables as gas passive scalars)
+  !--------------------------------------------------
+  if(sink.or.star.or.s%r%core.or.cr.or.rt &
+       & .or.thermal_feedback.or.mechanical_feedback.or.mechanical_feedback_kimm)then
+     write(*,*)'Error: NFLUID>0 is not yet compatible with sink, star, core, cr, rt or feedback'
+     nml_ok=.false.
+  endif
+  if(mf_drag_solver/=0.and.mf_drag_solver/=-1)then
+     write(*,*)'Error: mf_drag_solver must be 0 (no drag) or -1 (implicit)'
+     nml_ok=.false.
+  endif
+  if(mf_common_hydro.and.riemann/='hll')then
+     write(*,*)'Warning: mf_common_hydro needs riemann=''hll'': the dust uses LLFd'
+  endif
+  if(abs(mf_common_hydro_switch)>1)then
+     write(*,*)'Error: mf_common_hydro_switch must be -1, 0 or 1'
+     nml_ok=.false.
+  endif
+  if(merge(1,0,mf_scal_size)+merge(1,0,mf_scal_dens)>mfpscal)then
+     write(*,*)'Error: mf_scal_size/mf_scal_dens need MFPSCAL >= ',merge(1,0,mf_scal_size)+merge(1,0,mf_scal_dens)
+     nml_ok=.false.
+  endif
+#if defined(_CUDA) || defined(_METAL)
+  write(*,*)'Error: NFLUID>0 (multifluid dust) is only available on CPU'
+  nml_ok=.false.
+#endif
+#endif 
+
   if(hydro.and.(nvar>5)) then
      write(*,'(A50)')"__________________________________________________"
      write(*,*) 'Hydro var extra indices:'
@@ -1679,6 +1771,59 @@ subroutine m_read_params(pst)
      endif
   end do
 
+   if(c_acc<=0.0d0.or.c_acc>1.0d0)then
+      write(*,*)'Error: c_acc must be in ]0,1]'
+      nml_ok=.false.
+   endif
+#ifdef _CUDA
+  if(sink.and.accretion_type==3.and.c_acc/=1.0d0)then
+     write(*,*)'Error: c_acc/=1 is not supported on GPU'
+     nml_ok=.false.
+  endif
+#endif
+
+  ! Ambipolar diffusion in the unsplit CPU solver
+  if(nambipolar==1)then
+#if !defined(MHD) || NDIM!=3
+     write(*,*)'Error: nambipolar=1 needs MHD=1 and NDIM=3'
+     nml_ok=.false.
+#endif
+#if defined(_CUDA) || defined(_METAL)
+     write(*,*)'Error: nambipolar=1 (unsplit ambipolar diffusion) is only available on CPU'
+     nml_ok=.false.
+#endif
+
+     if(ntestDADM<0.or.ntestDADM>2)then
+        write(*,*)'Error: ntestDADM must be 0 (table), 1 (C-shock) or 2 (self-consistent ionisation)'
+        nml_ok=.false.
+     endif
+     if(ntestDADM==0.and.use_x2d/=1)then
+        write(*,*)'Error: ntestDADM=0 needs use_x2d=1 (resistivity table resnh.dat)'
+        nml_ok=.false.
+     endif
+     ! Last passive scalar: -rho*psi, warm start of the charge solver
+     if(ntestDADM==2)then
+        ipsi_ionis=nvar_gas
+        if(ipsi_ionis<ichem.or.rt.or.neq_chem)then
+           write(*,*)'Error: ntestDADM=2 needs one free passive scalar (NPSCAL+1), no rt/neq_chem'
+           nml_ok=.false.
+        endif
+        write(*,*)'   ipsi_ionis = ',ipsi_ionis,' (-rho*psi, last gas scalar)'
+     endif
+     if(ntestDADM==2.and..not.self_consistent_ionis)then
+        write(*,*)'Error: ntestDADM=2 needs self_consistent_ionis=.true.'
+        nml_ok=.false.
+     endif
+     if(eta_ad>0.0d0)then
+        write(*,*)'Error: nambipolar=1 and eta_ad>0 cannot be used together'
+        nml_ok=.false.
+     endif
+     if(cosmo)then
+        write(*,*)'Error: nambipolar=1 is not available with cosmo=.true.'
+        nml_ok=.false.
+     endif
+  endif
+
   if(.not. nml_ok)then
      write(*,*)'Too many errors in the namelist'
      write(*,*)'Aborting...'
@@ -1752,6 +1897,16 @@ subroutine m_read_params(pst)
   s%r%dust_gyro_factor=dust_gyro_factor
   s%r%analytic_dust_force=analytic_dust_force
   s%r%nexpand=nexpand
+
+#define COLLAPSE_ISM 13
+#if INIT==COLLAPSE_ISM
+  ! Box size from the core radius, as calc_boxlen in RAMSES_ISM
+  if(r0_box>0.0d0)then
+     boxlen=r0_box*2.0d0*alpha_dense_core*factG_in_cgs*mass_c*M_sun*mH &
+          & /(5.0d0*kB*eos_T2)/units_length
+     write(*,'(" COLLAPSE_ISM: r0 = ",ES13.6,", boxlen = ",ES13.6," (code units)")')boxlen/r0_box,boxlen
+  endif
+#endif
   s%r%boxlen=boxlen
 
   s%r%gravity_test=gravity_test
@@ -1842,6 +1997,26 @@ subroutine m_read_params(pst)
   s%r%nimhd_alpha=nimhd_alpha
   s%r%nimhd_solver=nimhd_solver
   s%r%nimhd_split=nimhd_split
+
+  ! Ambipolar diffusion in the unsplit CPU solver
+  s%r%nambipolar=nambipolar
+  s%r%ntestDADM=ntestDADM
+  s%r%gammaAD=gammaAD
+  s%r%rhoi0=rhoi0
+  s%r%coefad=coefad
+  s%r%nminitimestep=nminitimestep
+  s%r%coefalfven=coefalfven
+  s%r%rho_threshold=rho_threshold
+  s%r%mu_gas=mu_gas
+  s%r%self_consistent_ionis=self_consistent_ionis
+  s%r%plaw_mrn=plaw_mrn
+  s%r%grainsize_min_ion=grainsize_min_ion
+  s%r%grainsize_max_ion=grainsize_max_ion
+  s%r%zeta_ionis_default=zeta_ionis_default
+  s%r%epsilon_ionis=epsilon_ionis
+  s%r%use_x2d=use_x2d
+  s%r%ipsi_ionis=ipsi_ionis
+
   s%r%nimhd_composite=nimhd_solver/='unsplit'.and.nlevelmax>levelmin.and.all(nsubcycle(levelmin:nlevelmax-1)==1)
   s%r%gamma_rad=gamma_rad(1:nener+1)
   s%r%dual_energy=dual_energy
@@ -1888,6 +2063,44 @@ subroutine m_read_params(pst)
 #endif
   s%r%switch_llf_dmin=switch_llf_dmin
   s%r%switch_llf_pmin=switch_llf_pmin
+  s%r%switch_solv=switch_solv
+  s%r%switch_solv_dens=switch_solv_dens
+
+#if NFLUID>0
+  s%r%mf_cs=mf_cs
+  s%r%mf_common_hydro=mf_common_hydro
+  s%r%mf_common_hydro_switch=mf_common_hydro_switch
+  s%r%mf_dust2gas=mf_dust2gas
+  s%r%mf_drag_solver=mf_drag_solver
+  s%r%mf_backreaction=mf_backreaction
+  s%r%mf_gasheating=mf_gasheating
+  s%r%mf_kwok_drag_correction=mf_kwok_drag_correction
+  s%r%mf_grainsize=mf_grainsize
+  s%r%mf_graindens=mf_graindens
+  s%r%Kdrag_dustywave=Kdrag_dustywave
+  s%r%mf_scal_size=mf_scal_size
+  s%r%mf_scal_dens=mf_scal_dens
+#if MFPSCAL>0
+  ! Named scalars take the first slots, in this order (RAMSES_ISM init_multifluid)
+  do ifluid=1,nfluid
+     ipscal_ref=1
+     if(mf_scal_size)then
+        s%r%ismf(ifluid)=ipscalmf(ifluid,ipscal_ref)
+        ipscal_ref=ipscal_ref+1
+     endif
+     if(mf_scal_dens)then
+        s%r%idensmf(ifluid)=ipscalmf(ifluid,ipscal_ref)
+     endif
+  end do
+#endif
+  s%r%dir_dustywave=dir_dustywave
+  s%r%k_dustywave=k_dustywave
+  s%r%v0_dustywave=v0_dustywave
+  s%r%cs0_dustywave=cs0_dustywave
+  s%r%rho0_dustywave=rho0_dustywave
+  s%r%drho_dustywave=drho_dustywave
+#endif
+
   s%r%smagorinsky_lilly_constant=smagorinsky_lilly_constant
 
   s%r%units_density=units_density
@@ -1953,11 +2166,24 @@ subroutine m_read_params(pst)
   s%r%aexp_ini=aexp_ini
   s%r%delta_ini=delta_ini
   s%r%omega_b=omega_b
+
+  s%r%mass_c=mass_c
+  s%r%alpha_dense_core=alpha_dense_core
+  s%r%beta_dense_core=beta_dense_core
+  s%r%crit=crit
+  s%r%delta_rho=delta_rho
+  s%r%contrast=contrast
+  s%r%theta_mag=theta_mag
+  s%r%Mach=Mach
+
+
   s%r%boxlen_ini=boxlen_ini
   s%r%omega_m=omega_m
   s%r%omega_l=omega_l
   s%r%h0=h0
   s%r%ic_scale_m=ic_scale_m
+
+
 
   s%r%nregion=nregion
   s%r%region_type=region_type
@@ -2184,6 +2410,7 @@ subroutine m_read_params(pst)
   s%r%drag_sink=drag_sink
 
   s%r%accretion_type = accretion_type
+  s%r%c_acc = c_acc
   s%r%acc_sink_boost = acc_sink_boost
   s%r%bondi_use_vrel = bondi_use_vrel
   s%r%eddington_cap = eddington_cap
