@@ -232,7 +232,10 @@ subroutine init_refine_ramses(s,ilevel,ncpu_file,levelmin_file,nlevelmax_file,no
   use mdl_module, only: mdl_abort
   use amr_parameters, only: nhilbert, ndim, twotondim, nvector, flen, nsubgrid
   use input_hydro_condinit_module, only: input_hydro_vecpot, cons_from_prim
-  use hydro_parameters, only: nvar, nprim, nener, ie
+  use hydro_parameters, only: nvar, nprim, nener, ie,nvar_gas
+#if NFLUID>0
+  use hydro_parameters, only: nfluid, irhomf
+#endif
   use ramses_commons, only: ramses_t
   use hash
   use hilbert
@@ -271,6 +274,9 @@ subroutine init_refine_ramses(s,ilevel,ncpu_file,levelmin_file,nlevelmax_file,no
   real(kind=4),dimension(1:twotondim,1:nprim)::qout
 #if NENER>0
   integer::irad
+#endif
+#if NFLUID>0
+  integer::ifluid
 #endif
 
   associate(r=>s%r,g=>s%g,m=>s%m,mdl=>s%mdl)
@@ -426,8 +432,15 @@ subroutine init_refine_ramses(s,ilevel,ncpu_file,levelmin_file,nlevelmax_file,no
               end do
 #endif
 #if NVAR>5+NENER
-              do n=1,nvar-5-nener ! Passive scalar mass fraction
+              do n=1,nvar_gas-5-nener ! Passive scalar mass fraction
                  m%uold(ind,5+nener+n,igrid)=qout(ind,ie+nener+n)
+              end do
+#endif
+#if NFLUID>0
+              ! Dust: rho_d, v_d (output primitives, shifted by ie-5)
+              do ifluid=1,nfluid
+                 m%uold(ind,irhomf(ifluid):irhomf(ifluid)+3,igrid)= &
+                      & qout(ind,irhomf(ifluid)+ie-5:irhomf(ifluid)+ie-2)
               end do
 #endif
            end do

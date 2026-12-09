@@ -5,6 +5,9 @@
 subroutine condinit(r,g,x,q,dx,nn)
   use amr_parameters, only: ndim, nvector
   use hydro_parameters, only: nvar, nener
+#if NFLUID>0
+  use hydro_parameters, only: nfluid, irhomf
+#endif
   use amr_commons, only: run_t, global_t
   use input_hydro_condinit_module, only: region_condinit
   use constants, only: kB, mH, M_sun, factG_in_cgs
@@ -44,6 +47,7 @@ subroutine condinit(r,g,x,q,dx,nn)
 #define COLLAPSE 11
 #define CPAW 12
 #define COLLAPSE_ISM 13
+#define ADVECT_MF 15
 
   integer::i
   real(kind=8)::xx,yy,zz,rr,theta,pi,xcenter,ttmin,ttmax
@@ -100,6 +104,9 @@ subroutine condinit(r,g,x,q,dx,nn)
   real(kind=8),dimension(:,:,:,:),allocatable,save::vturb
   real(kind=8),dimension(1:3),save::vmean=0.0d0
   real(kind=8),save::vfac=0.0d0
+#elif INIT==ADVECT_MF
+  integer::ifluid
+  real(kind=8)::xn
 #else
   ! Call built-in initial condition generator
   call region_condinit(r,g,x,q,dx,nn)
@@ -540,6 +547,27 @@ subroutine condinit(r,g,x,q,dx,nn)
   end do
 #endif
 
+#if INIT==ADVECT_MF
+  ! Uniform advection of dust fluids (no drag)
+  ! Gas: uniform, at rest. Dust: rho_d = mf_dust2gas*rho0*(1+drho*sin(2 pi k x/L)),
+  ! uniform velocity v0 along dir_dustywave (primitive variables, converted in cons_from_prim)
+#ifdef MHD
+  r%A_ave=0.0d0
+  r%B_ave=0.0d0
+  r%C_ave=0.0d0
+#endif
+  q(1:nn,:)=0.0d0
+  do i=1,nn
+     xn=x(i,r%dir_dustywave)
+     q(i,1)=r%rho0_dustywave
+     q(i,5)=r%rho0_dustywave*r%cs0_dustywave**2
+     do ifluid=1,nfluid
+        q(i,irhomf(ifluid))=r%mf_dust2gas(ifluid)*r%rho0_dustywave &
+             & *(1.0d0+r%drho_dustywave*sin(2.0d0*pi*r%k_dustywave*xn/r%box_size(r%dir_dustywave)))
+        q(i,irhomf(ifluid)+r%dir_dustywave)=r%v0_dustywave
+     end do
+  end do
+#endif
 
 
   ! Compute entropy if needed

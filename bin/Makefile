@@ -32,6 +32,8 @@ N_SULFUR_IONS = 0
 N_IRON_IONS = 0
 NION = 0
 NPSCAL = 0
+NFLUID = 0
+MFPSCAL = 0
 NRTGRP = 1
 NCRGRP = 1
 NHILBERT = 1
@@ -64,7 +66,8 @@ ifeq ($(DO_CR),1)
    NENER := $(NENER)+$(NCRGRP)
    DEFINES += -DMHD -DDO_CR -DNCRGRP=$(NCRGRP)
 endif
-NVAR := $(NHYDRO)+$(NENER)+$(NPSCAL)+$(NMETAL)+$(NION)
+NVARFLU := $(NFLUID)*4+$(NFLUID)*$(MFPSCAL)
+NVAR := $(NHYDRO)+$(NENER)+$(NPSCAL)+$(NMETAL)+$(NION)+$(NVARFLU)
 #############################################################################
 # Collect git version and Makefile options
 GITBRANCH = $(shell git rev-parse --abbrev-ref HEAD)
@@ -73,6 +76,7 @@ GITREPO = $(shell git config --get remote.origin.url)
 BUILDDATE = $(shell date +"%D-%T")
 BUILDCOMMAND = ${MAKE} ${MAKEFLAGS}
 DEFINES += -DNDIM=$(NDIM)
+DEFINES += -DNFLUID=$(NFLUID) -DMFPSCAL=$(MFPSCAL)
 ifeq ($(HYDRO),1)
    DEFINES += -DNVAR=$(NVAR)
 endif

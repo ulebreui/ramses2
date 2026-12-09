@@ -351,6 +351,15 @@ subroutine m_read_params(pst)
   real(kind=8)::plaw_mrn=3.5d0,grainsize_min_ion=5d-7,grainsize_max_ion=250d-7
   real(kind=8)::zeta_ionis_default=5d-17,epsilon_ionis=1d-6
 
+#if NFLUID>0
+  ! Multifluid dust (&MF_PARAMS, port of RAMSES_ISM)
+  real(kind=8)::mf_cs=0.0d0
+  real(kind=8),dimension(1:nfluid)::mf_dust2gas=0.01d0
+  integer::dir_dustywave=1
+  real(kind=8)::k_dustywave=1.0d0,v0_dustywave=1.0d-2,cs0_dustywave=1.0d0
+  real(kind=8)::rho0_dustywave=1.0d0,drho_dustywave=1.0d-2
+#endif
+
   real(kind=8)::smallc=1.d-10
   real(kind=8)::smallr=1.d-10
   character(LEN=10)::scheme='muscl'
@@ -818,6 +827,12 @@ subroutine m_read_params(pst)
        & ,rho_threshold,mu_gas,self_consistent_ionis,plaw_mrn,grainsize_min_ion,grainsize_max_ion &
        & ,zeta_ionis_default,epsilon_ionis,use_x2d
 
+#if NFLUID>0
+  ! Multifluid parameters
+  namelist/mf_params/mf_cs,mf_dust2gas &
+       & ,dir_dustywave,k_dustywave,v0_dustywave,cs0_dustywave,rho0_dustywave,drho_dustywave
+#endif
+
   associate(s=>pst%s)
 
   !--------------------------------------------------
@@ -1154,7 +1169,11 @@ subroutine m_read_params(pst)
   rewind(1)
   read(1,NML=nonidealmhd_params,END=119)
 119 continue
-
+#if NFLUID>0
+  rewind(1)
+  read(1,NML=mf_params,END=120)
+120 continue
+#endif
   ! Compute maximum number of star, sink and tree particles
   if(nstarmax==0)then
      nstarmax=int(nstartot/int(s%g%ncpu,kind=8),kind=4)
@@ -1304,6 +1323,23 @@ subroutine m_read_params(pst)
      write(*,*)'Modify NVAR and recompile'
      nml_ok=.false.
   endif
+
+#if NFLUID>0
+  !--------------------------------------------------
+  ! Check for multifluid dust: modules not yet adapted
+  ! (they would treat the dust variables as gas passive scalars)
+  !--------------------------------------------------
+  if(sink.or.star.or.s%r%core.or.cr.or.rt &
+       & .or.thermal_feedback.or.mechanical_feedback.or.mechanical_feedback_kimm)then
+     write(*,*)'Error: NFLUID>0 is not yet compatible with sink, star, core, cr, rt or feedback'
+     nml_ok=.false.
+  endif
+#if defined(_CUDA) || defined(_METAL)
+  write(*,*)'Error: NFLUID>0 (multifluid dust) is only available on CPU'
+  nml_ok=.false.
+#endif
+#endif
+
   if(hydro.and.(nvar>5)) then
      write(*,'(A50)')"__________________________________________________"
      write(*,*) 'Hydro var extra indices:'
@@ -1750,13 +1786,13 @@ subroutine m_read_params(pst)
      endif
      ! Last passive scalar: -rho*psi, warm start of the charge solver
      if(ntestDADM==2)then
-        ipsi_ionis=nvar
-        if(ipsi_ionis<ichem.or.rt)then
-           write(*,*)'Error: ntestDADM=2 needs one free passive scalar: recompile with NPSCAL+1'
+        ipsi_ionis=nvar_gas
+        if(ipsi_ionis<ichem.or.rt.or.neq_chem)then
+           write(*,*)'Error: ntestDADM=2 needs one free passive scalar (NPSCAL+1), no rt/neq_chem'
            nml_ok=.false.
         endif
+        write(*,*)'   ipsi_ionis = ',ipsi_ionis,' (-rho*psi, last gas scalar)'
      endif
-
      if(ntestDADM==2.and..not.self_consistent_ionis)then
         write(*,*)'Error: ntestDADM=2 needs self_consistent_ionis=.true.'
         nml_ok=.false.
@@ -2012,6 +2048,18 @@ subroutine m_read_params(pst)
   s%r%switch_llf_pmin=switch_llf_pmin
   s%r%switch_solv=switch_solv
   s%r%switch_solv_dens=switch_solv_dens
+
+#if NFLUID>0
+  s%r%mf_cs=mf_cs
+  s%r%mf_dust2gas=mf_dust2gas
+  s%r%dir_dustywave=dir_dustywave
+  s%r%k_dustywave=k_dustywave
+  s%r%v0_dustywave=v0_dustywave
+  s%r%cs0_dustywave=cs0_dustywave
+  s%r%rho0_dustywave=rho0_dustywave
+  s%r%drho_dustywave=drho_dustywave
+#endif
+
   s%r%smagorinsky_lilly_constant=smagorinsky_lilly_constant
 
   s%r%units_density=units_density

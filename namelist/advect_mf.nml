@@ -1,0 +1,39 @@
+This is the RAMSES II parameter file for the uniform dust advection test (no drag).
+Compile the code with:
+make NDIM=1 HYDRO=1 NFLUID=1 INIT=ADVECT_MF
+Gas: uniform, at rest. Dust: rho_d = mf_dust2gas*rho0*(1+drho*sin(2 pi k x/L)),
+uniform velocity v0 along dir_dustywave. After one box crossing (t = L/v0 = 1)
+the exact solution is the initial state.
+
+&RUN_PARAMS
+hydro=.true.
+/
+
+&AMR_PARAMS
+levelmin=7
+levelmax=7
+ngridmax=1000
+nexpand=1
+boxlen=1.0
+/
+
+&OUTPUT_PARAMS
+tout=1.0
+/
+
+&HYDRO_PARAMS
+gamma=1.4
+courant_factor=0.8
+slope_type=2
+riemann='hllc'
+/
+
+&MF_PARAMS
+mf_dust2gas=1.0d0
+dir_dustywave=1
+k_dustywave=1.0d0
+v0_dustywave=1.0d0
+cs0_dustywave=1.0d0
+rho0_dustywave=1.0d0
+drho_dustywave=1.0d-1
+/

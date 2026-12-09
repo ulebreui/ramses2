@@ -215,6 +215,17 @@ module amr_commons
      real(kind=8)::switch_llf_pmin=-1
      real(kind=8)::switch_solv=-1        ! LLF if B^2/P > switch_solv (<=0: off)
      real(kind=8)::switch_solv_dens=-1   ! LLF if rho_L/rho_R > switch_solv_dens or < 1/switch_solv_dens (<=0: off)
+#if NFLUID>0
+     real(kind=8)::mf_cs=0.0d0           ! Dust sound speed in code units (0: pressureless), &MF_PARAMS
+     real(kind=8),dimension(1:nfluid)::mf_dust2gas=0.01d0 ! Dust-to-gas mass ratio of each fluid
+     ! Dusty wave and advection tests (RAMSES_ISM names)
+     integer::dir_dustywave=1              ! Direction: 1 x, 2 y, 3 z
+     real(kind=8)::k_dustywave=1.0d0       ! Reduced wave vector
+     real(kind=8)::v0_dustywave=1.0d-2     ! Velocity amplitude
+     real(kind=8)::cs0_dustywave=1.0d0     ! Gas sound speed
+     real(kind=8)::rho0_dustywave=1.0d0    ! Background gas density
+     real(kind=8)::drho_dustywave=1.0d-2   ! Density perturbation amplitude
+#endif
      real(kind=8),dimension(1:3)::constant_gravity
      integer::inener,ientropy,imetal,iturb,ichem,iecr
 
@@ -729,6 +740,9 @@ module amr_commons
      real(kind=8)::smax_cap=huge(1.0d0)   ! Cap on the LLF and HLL wave speeds, set to courant_factor*dx/dt in unsplit
      real(kind=8)::difmag
      real(kind=8)::switch_llf_dmin,switch_llf_pmin,switch_solv,switch_solv_dens
+#if NFLUID>0
+     real(kind=8)::mf_cs
+#endif
 #ifdef MHD
      real(kind=8)::etamag
      logical::induction
@@ -981,6 +995,9 @@ contains
     h_params%switch_llf_pmin=r%switch_llf_pmin
     h_params%switch_solv=r%switch_solv
     h_params%switch_solv_dens=r%switch_solv_dens
+#if NFLUID>0
+    h_params%mf_cs=r%mf_cs
+#endif
 #ifdef MHD
     h_params%etamag=r%etamag
     h_params%induction=r%induction

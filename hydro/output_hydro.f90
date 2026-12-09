@@ -39,7 +39,10 @@ end subroutine r_output_hydro
 !###################################################
 subroutine output_hydro(s,filename)
   use amr_parameters, only: ndim, twotondim, flen, nbuf_io
-  use hydro_parameters, only: nvar, nprim, nener,ie
+  use hydro_parameters, only: nvar, nprim, nener,ie,nprim_gas,nvar_gas
+#if NFLUID>0
+  use hydro_parameters, only: nfluid, irhomf, ivmfx, ivmfy, ivmfz
+#endif
   use ramses_commons, only: ramses_t, open_file, close_file
   use posix_io, only: pio_t, pio_open, pio_write, pio_close
   use iso_c_binding, only: c_loc
@@ -59,7 +62,10 @@ subroutine output_hydro(s,filename)
   real(kind=8),dimension(1:twotondim,1:6)::bold
   real(kind=8)::vx,vy,vz,bx,by,bz
   real(kind=8)::etot,ekin,emag,erad,dd,pp
-
+#if NFLUID>0
+  integer::ifluid
+  real(kind=8)::ddust
+#endif
   associate(r=>s%r,g=>s%g,m=>s%m,mdl=>s%mdl)
 
 #ifdef HYDRO
@@ -133,8 +139,18 @@ subroutine output_hydro(s,filename)
 #endif
 #if NVAR>5+NENER
            ! Compute passive scalars
-           do n=1,nvar-5-nener
+           do n=1,nvar_gas-5-nener
               qold(ind,ie+nener+n)=uold(ind,5+nener+n)/dd
+           end do
+#endif
+#if NFLUID>0
+           ! Dust: rho_d, v_d
+           do ifluid=1,nfluid
+              ddust=max(uold(ind,irhomf(ifluid)),r%smallr)
+              qold(ind,irhomf(ifluid)+ie-5)=uold(ind,irhomf(ifluid))
+              qold(ind,ivmfx(ifluid)+ie-5)=uold(ind,ivmfx(ifluid))/ddust
+              qold(ind,ivmfy(ifluid)+ie-5)=uold(ind,ivmfy(ifluid))/ddust
+              qold(ind,ivmfz(ifluid)+ie-5)=uold(ind,ivmfz(ifluid))/ddust
            end do
 #endif
         end do
@@ -250,7 +266,10 @@ end subroutine backup_hydro
 !###################################################
 subroutine file_descriptor_hydro(r,filename,write_bkp_file)
   use amr_parameters, only: ndim, flen
-  use hydro_parameters, only: nvar, nener, nprim, ie, nion
+  use hydro_parameters, only: nvar, nener, nprim, ie, nion, nvar_gas,nprim_gas
+#if NFLUID>0
+  use hydro_parameters, only: nfluid, irhomf, ivmfx, ivmfy, ivmfz
+#endif
   use amr_commons, only: run_t
   implicit none
   type(run_t)::r
@@ -259,7 +278,9 @@ subroutine file_descriptor_hydro(r,filename,write_bkp_file)
 
   character(LEN=flen)::fileloc
   integer::ivar,ilun
-
+#if NFLUID>0
+  integer :: ifluid
+#endif
   if(r%verbose)write(*,*)'Entering file_descriptor_hydro'
 
   ilun=11
@@ -293,8 +314,17 @@ subroutine file_descriptor_hydro(r,filename,write_bkp_file)
 #endif
 #if NVAR>5+NENER
      ! Passive scalars
-     do ivar=6+nener,nvar
-        write(ilun,'("variable #",I2,": density_scalar_",I0)')ivar,ivar-5-nener
+     do ivar=6+nener,nvar_gas
+         write(ilun,'("variable #",I2,": density_scalar_",I0)')ivar,ivar-5-nener
+     end do
+#endif
+#if NFLUID>0
+     ! Dust fluids, conservative variables
+     do ifluid=1,nfluid
+        write(ilun,'("variable #",I2,": fluid_density_",I0)')irhomf(ifluid),ifluid
+        write(ilun,'("variable #",I2,": fluid_momentum_x_",I0)')ivmfx(ifluid),ifluid
+        write(ilun,'("variable #",I2,": fluid_momentum_y_",I0)')ivmfy(ifluid),ifluid
+        write(ilun,'("variable #",I2,": fluid_momentum_z_",I0)')ivmfz(ifluid),ifluid
      end do
 #endif
 #ifdef MHD
@@ -341,7 +371,7 @@ subroutine file_descriptor_hydro(r,filename,write_bkp_file)
 #if NVAR>5+NENER
      ! Passive scalars
      ivar=ie+1+nener
-     do while(ivar.le.nprim)
+     do while(ivar.le.nprim_gas)
         if(r%entropy.and.ivar+5-ie.eq.r%ientropy)then
            write(ilun,'("variable #",I2,": entropy")')ivar
            ivar=ivar+1
@@ -377,6 +407,15 @@ subroutine file_descriptor_hydro(r,filename,write_bkp_file)
           write(ilun,'("variable #",I2,": scalar_",I0)')ivar,ivar-ie-nener
           ivar=ivar+1
         endif
+     end do
+#endif
+#if NFLUID>0
+     ! Dust fluids (RAMSES_ISM names), primitive variables
+     do ifluid=1,nfluid
+        write(ilun,'("variable #",I2,": fluid_density_",I0)')irhomf(ifluid)+ie-5,ifluid
+        write(ilun,'("variable #",I2,": fluid_v_x_",I0)')ivmfx(ifluid)+ie-5,ifluid
+        write(ilun,'("variable #",I2,": fluid_v_y_",I0)')ivmfy(ifluid)+ie-5,ifluid
+        write(ilun,'("variable #",I2,": fluid_v_z_",I0)')ivmfz(ifluid)+ie-5,ifluid
      end do
 #endif
   endif

@@ -59,6 +59,9 @@ end subroutine r_courant_fine
 subroutine courant_fine(r,g,m,nimhd,ilevel,mass,ekin,eint,emag,dt,dt_ad)
   use amr_parameters, only: nvector, ndim, twotondim
   use hydro_parameters, only: nvar, nener
+#if NFLUID>0
+  use hydro_parameters, only: nfluid, irhomf
+#endif
   use amr_commons, only: run_t,global_t,mesh_t
   use nimhd_ionisation, only: nimhd_t
   use nimhd_ambipolar, only: dt_ambip_cell
@@ -79,7 +82,10 @@ subroutine courant_fine(r,g,m,nimhd,ilevel,mass,ekin,eint,emag,dt,dt_ad)
   real(kind=8),dimension(1:nvar)::uu
   real(kind=8),dimension(1:ndim)::gg
   real(kind=8),dimension(1:6)::bb
-
+#if NFLUID>0
+  integer::ifluid
+  real(kind=8)::dt_mf
+#endif
 #ifdef HYDRO
 
   ! Mesh spacing at that level
@@ -95,7 +101,11 @@ subroutine courant_fine(r,g,m,nimhd,ilevel,mass,ekin,eint,emag,dt,dt_ad)
   if(r%induction)call reset_init(r,g,m,ilevel)
 
   ! Loop over active grids by vector sweeps
+#if NFLUID>0
+!$OMP PARALLEL DO DEFAULT(SHARED) PRIVATE(igrid, ind, ivar, idim, uu, bb, gg, dt_lev,rho_ad, p_ad, b2_ad,psi_ad, ifluid, dt_mf) REDUCTION(+:mass, ekin, eint, emag) REDUCTION(MIN:dt,dt_ad)
+#else
 !$OMP PARALLEL DO DEFAULT(SHARED) PRIVATE(igrid, ind, ivar, idim, uu, bb, gg, dt_lev,rho_ad, p_ad, b2_ad,psi_ad) REDUCTION(+:mass, ekin, eint, emag) REDUCTION(MIN:dt,dt_ad)
+#endif
   do igrid=m%head(ilevel),m%tail(ilevel)
 
      ! Loop over cells
@@ -182,6 +192,14 @@ subroutine courant_fine(r,g,m,nimhd,ilevel,mass,ekin,eint,emag,dt,dt_ad)
            ! Compute CFL time-step
            call cmpdt(r,uu,bb,gg,dx,dt_lev)
            dt=min(dt,dt_lev)
+
+#if NFLUID>0
+           ! Dust CFL time-step
+           do ifluid=1,nfluid
+              call cmpdt_mf(r,uu(irhomf(ifluid):irhomf(ifluid)+3),gg,dx,dt_mf)
+              dt=min(dt,dt_mf)
+           end do
+#endif
 
         endif
 
