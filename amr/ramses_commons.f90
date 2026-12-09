@@ -304,6 +304,9 @@ subroutine open_part_file(s,p,filename,nskip,ilun)
   character(LEN=5)::nchar
   integer,dimension(1:s%r%nfile+1)::istart
   integer::i,idim,ivar,ifile,ncpufile,nremain,ierr
+#if NFLUID>0
+  integer::ifluid
+#endif
   integer(kind=8)::npart
   logical::file_exist
 
@@ -418,6 +421,16 @@ subroutine open_part_file(s,p,filename,nskip,ilun)
         ivar=ivar+1
         nskip(ivar+1)=nskip(ivar)+4*npart
      endif
+
+#if NFLUID>0
+     ! Accreted dust masses
+     if(allocated(p%mdp))then
+        do ifluid=1,size(p%mdp,2)
+           ivar=ivar+1
+           nskip(ivar+1)=nskip(ivar)+4*npart
+        end do
+     endif
+#endif
      ! Specific internal energy
      if(allocated(p%up))then
         ivar=ivar+1
@@ -496,7 +509,9 @@ subroutine close_part_file(s,p,filename,nskip,ilun)
   integer,dimension(1:s%r%nfile+1)::istart
   integer::ncpufile,nremain
   integer::i,ivar,idim,ifile
-
+#if NFLUID>0
+  integer::ifluid
+#endif
   associate(r=>s%r,g=>s%g)
 
   ncpufile=g%ncpu/r%nfile
@@ -567,6 +582,15 @@ subroutine close_part_file(s,p,filename,nskip,ilun)
         ivar=ivar+1
         nskip(ivar)=nskip(ivar)+4*p%npart
      endif
+#if NFLUID>0
+     ! Accreted dust masses
+     if(allocated(p%mdp))then
+        do ifluid=1,size(p%mdp,2)
+           ivar=ivar+1
+           nskip(ivar)=nskip(ivar)+4*p%npart
+        end do
+     endif
+#endif
      ! Specific internal energy
      if(allocated(p%up))then
         ivar=ivar+1

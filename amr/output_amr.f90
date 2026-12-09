@@ -861,6 +861,11 @@ subroutine output_header(r,g,p,filename)
   if(allocated(p%tm))then
      write(ilun,fmt)'merging_date',rtype,1
   endif
+#if NFLUID>0
+  if(allocated(p%mdp))then
+     write(ilun,fmt)'dust_mass',rtype,size(p%mdp,2)
+  endif
+#endif
   if(allocated(p%up))then
      write(ilun,fmt)'internal_energy',rtype,1
   endif

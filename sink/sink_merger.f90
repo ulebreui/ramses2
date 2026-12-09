@@ -9,13 +9,18 @@ module sink_merger_module
 #ifdef _CUDA
   use sink_device, only: gpu_sink_merger
 #endif
-
+#if NFLUID>0
+  use hydro_parameters, only: nfluid
+#endif
   integer, parameter :: ncollision_max = 1000
 
   real(kind=8), dimension(1:3, 1:ncollision_max) :: pos1, pos2
   real(kind=8), dimension(1:3, 1:ncollision_max) :: vel1, vel2
   real(kind=8), dimension(1:3, 1:ncollision_max) :: spin1, spin2
   real(kind=8), dimension(1:ncollision_max) :: mass1, mass2
+#if NFLUID>0
+  real(kind=8), dimension(1:nfluid, 1:ncollision_max) :: mdust1, mdust2
+#endif
   real(kind=8), dimension(1:ncollision_max) :: birth1, birth2
   integer, dimension(1:ncollision_max) :: id1, id2
   integer, dimension(1:ncollision_max) :: all_id1, all_id2
@@ -417,6 +422,10 @@ contains
     ! 1. Initialize flat module arrays
     mass1(1:n_pairs) = 0.0d0
     mass2(1:n_pairs) = 0.0d0
+#if NFLUID>0
+    mdust1(1:nfluid, 1:n_pairs) = 0.0d0
+    mdust2(1:nfluid, 1:n_pairs) = 0.0d0
+#endif
     pos1(1:3, 1:n_pairs) = 0.0d0
     pos2(1:3, 1:n_pairs) = 0.0d0
     vel1(1:3, 1:n_pairs) = 0.0d0
@@ -437,6 +446,9 @@ contains
        do i = 1, n_pairs
           if(all_id1(i) == p%idp(ipart)) then
              mass1(i) = p%mp(ipart)
+#if NFLUID>0
+             mdust1(1:nfluid, i) = p%mdp(ipart, 1:nfluid)
+#endif
              pos1(1:3, i) = p%xp(ipart, 1:3)
              vel1(1:3, i) = p%vp(ipart, 1:3)
              spin1(1:3, i) = p%jp(ipart, 1:3)
@@ -446,6 +458,9 @@ contains
           endif
           if(all_id2(i) == p%idp(ipart)) then
              mass2(i) = p%mp(ipart)
+#if NFLUID>0
+             mdust2(1:nfluid, i) = p%mdp(ipart, 1:nfluid)
+#endif
              pos2(1:3, i) = p%xp(ipart, 1:3)
              vel2(1:3, i) = p%vp(ipart, 1:3)
              spin2(1:3, i) = p%jp(ipart, 1:3)
@@ -460,7 +475,10 @@ contains
     ! 3. Combine properties globally
     call MPI_ALLREDUCE(MPI_IN_PLACE, mass1, n_pairs, MPI_DOUBLE_PRECISION, MPI_SUM, MPI_COMM_WORLD, ierr)
     call MPI_ALLREDUCE(MPI_IN_PLACE, mass2, n_pairs, MPI_DOUBLE_PRECISION, MPI_SUM, MPI_COMM_WORLD, ierr)
-
+#if NFLUID>0
+    call MPI_ALLREDUCE(MPI_IN_PLACE, mdust1, nfluid*n_pairs, MPI_DOUBLE_PRECISION, MPI_SUM, MPI_COMM_WORLD, ierr)
+    call MPI_ALLREDUCE(MPI_IN_PLACE, mdust2, nfluid*n_pairs, MPI_DOUBLE_PRECISION, MPI_SUM, MPI_COMM_WORLD, ierr)
+#endif
     call MPI_ALLREDUCE(MPI_IN_PLACE, pos1, 3*n_pairs, MPI_DOUBLE_PRECISION, MPI_SUM, MPI_COMM_WORLD, ierr)
     call MPI_ALLREDUCE(MPI_IN_PLACE, pos2, 3*n_pairs, MPI_DOUBLE_PRECISION, MPI_SUM, MPI_COMM_WORLD, ierr)
 
@@ -636,6 +654,9 @@ contains
           j = local_id1(i)
           if(j > 0) then
              p%mp(j) = total_mass
+#if NFLUID>0
+              p%mdp(j,1:nfluid) = mdust1(1:nfluid,i) + mdust2(1:nfluid,i)
+#endif
              p%xp(j,1:3) = com_position(1:3)
              p%vp(j,1:3) = com_velocity(1:3)
              p%jp(j,1:3) = jnew(1:3)
@@ -646,6 +667,9 @@ contains
           j = local_id2(i)
           if(j > 0) then
              p%mp(j) = 0.0d0
+#if NFLUID>0
+             p%mdp(j,1:nfluid) = 0.0d0
+#endif
              p%xp(j,1:3) = com_position(1:3)
              p%vp(j,1:3) = com_velocity(1:3)
              p%jp(j,1:3) = jnew(1:3)

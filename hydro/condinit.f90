@@ -106,6 +106,9 @@ subroutine condinit(r,g,x,q,dx,nn)
   real(kind=8)::r0,d0,cs2,omega0,B0,mass_c_cu,scale_m
   real(kind=8)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
   real(kind=8)::th,ct,st,xr,yr,xi,yi,zi,vx,vy,vz,vrms,v2sum
+#if NFLUID>0
+  integer::ifluid
+#endif
   real(kind=8),dimension(1:3)::vt,vsum
   integer::ii,jj,kk,it,jt,kt,nt,nin
   real(kind=8),dimension(1:4)::idum   ! ind, seed1, seed2, seed3 (reals, as in RAMSES_ISM)
@@ -558,6 +561,16 @@ subroutine condinit(r,g,x,q,dx,nn)
         q(i,2:4)=vt(1:3)
      endif
      q(i,5)=q(i,1)*cs2
+#if NFLUID>0
+     ! Dust (RAMSES_ISM collapse_clump multifluid_condinit): rho_d = mf_dust2gas*rho_gas
+     ! (delta_rho perturbation and contrast included), v_d = v_gas
+     do ifluid=1,nfluid
+        q(i,irhomf(ifluid))=r%mf_dust2gas(ifluid)*q(i,1)
+        q(i,irhomf(ifluid)+1)=q(i,2)
+        q(i,irhomf(ifluid)+2)=q(i,3)
+        q(i,irhomf(ifluid)+3)=q(i,4)
+     end do
+#endif
   end do
 #endif
 

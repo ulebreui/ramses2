@@ -249,6 +249,9 @@ subroutine input_part_ramses(r,g,p,ncpu_file,npart_file,mpart_loc)
   !------------------------------------------------------------
   integer::ipart,ipart_old
   integer::i,idim,icpu,ileft,iright,nrest
+#if NFLUID>0
+  integer::ifluid
+#endif
   integer(kind=8)::ipos,iskip
   integer::istart,iend
   integer(kind=8)::nleft,nright,npart_tot
@@ -435,7 +438,21 @@ subroutine input_part_ramses(r,g,p,ncpu_file,npart_file,mpart_loc)
         end do
         iskip=iskip+4_8*npart_file(icpu)
      endif
-
+#if NFLUID>0
+     ! Read accreted dust masses
+     if(allocated(p%mdp))then
+        do ifluid=1,size(p%mdp,2)
+           ipos=iskip+4_8*(istart-1)
+           read(10,POS=ipos)xsp
+           ipart=ipart_old
+           do i=istart,iend
+              ipart=ipart+1
+              p%mdp(ipart,ifluid)=xsp(i)
+           end do
+           iskip=iskip+4_8*npart_file(icpu)
+        end do
+     endif
+#endif
      ! Read specific internal energy
      if(allocated(p%up))then
         ipos=iskip+4_8*(istart-1)

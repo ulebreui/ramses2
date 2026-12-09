@@ -105,6 +105,9 @@ subroutine output_part(s,p,filename)
   ! Output part data to file
   !-----------------------------------
   integer::i,idim,ilun,ivar
+#if NFLUID>0
+  integer::ifluid
+#endif
   integer(kind=8),dimension(1:p%nvaralloc+1)::nskip
   integer(kind=8)::offset
   real(kind=4),allocatable,dimension(:)::xsp
@@ -210,6 +213,20 @@ subroutine output_part(s,p,filename)
      offset=nskip(ivar)-1
      call pio_write_array(f,xsp,offset)
   endif
+
+#if NFLUID>0
+  ! Write accreted dust masses
+  if(allocated(p%mdp))then
+     do ifluid=1,size(p%mdp,2)
+        do i=1,p%npart
+           xsp(i)=p%mdp(i,ifluid)
+        end do
+        ivar=ivar+1
+        offset=nskip(ivar)-1
+        call pio_write_array(f,xsp,offset)
+     end do
+  endif
+#endif
 
   ! Write specific internal energy
   if(allocated(p%up))then
@@ -319,6 +336,9 @@ subroutine backup_part(r,g,p,filename)
   character(LEN=flen)::filename
 
   integer::i,idim,ilun,ierr
+#if NFLUID>0
+  integer::ifluid
+#endif
   character(LEN=flen)::fileloc
   character(LEN=5)::nchar
   integer(kind=8)::offset
@@ -416,6 +436,18 @@ subroutine backup_part(r,g,p,filename)
      end do
      call pio_write_array(f,xdp,offset)
   endif
+
+#if NFLUID>0
+  ! Write accreted dust masses
+  if(allocated(p%mdp))then
+     do ifluid=1,size(p%mdp,2)
+        do i=1,p%npart
+           xdp(i)=p%mdp(i,ifluid)
+        end do
+        call pio_write_array(f,xdp,offset)
+     end do
+  endif
+#endif
 
   ! Write specific internal energy
   if(allocated(p%up))then

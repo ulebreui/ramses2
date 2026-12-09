@@ -292,6 +292,9 @@ subroutine input_part_restart(r,g,p,ncpu_file,npart_file,mpart_loc)
   !------------------------------------------------------------
   integer::ipart,ipart_old
   integer::i,idim,icpu,ileft,iright,nrest
+#if NFLUID>0
+  integer::ifluid
+#endif
   integer::nbyte=storage_size(1.0_dp)/8
   integer::istart,iend
   integer(kind=8)::nleft,nright,npart_tot,ipos,iskip
@@ -475,7 +478,22 @@ subroutine input_part_restart(r,g,p,ncpu_file,npart_file,mpart_loc)
         end do
         iskip=iskip+nbyte*int(npart_file(icpu),8)
      endif
-
+     
+#if NFLUID>0
+     ! Read accreted dust masses
+     if(allocated(p%mdp))then
+        do ifluid=1,size(p%mdp,2)
+           ipos=iskip+nbyte*int(istart-1,8)
+           read(10,POS=ipos)xdp
+           ipart=ipart_old
+           do i=istart,iend
+              ipart=ipart+1
+              p%mdp(ipart,ifluid)=xdp(i)
+           end do
+           iskip=iskip+nbyte*int(npart_file(icpu),8)
+        end do
+     endif
+#endif
      ! Read specific internal energy
      if(allocated(p%up))then
         ipos=iskip+nbyte*int(istart-1,8)

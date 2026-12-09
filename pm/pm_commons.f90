@@ -23,6 +23,9 @@ module pm_commons
      real(dp),allocatable,dimension(:)     ::zp       ! Metallicity
      real(dp),allocatable,dimension(:)     ::tp       ! Formation time
      real(dp),allocatable,dimension(:)     ::tm       ! Merging time
+#if NFLUID>0
+     real(dp),allocatable,dimension(:,:)   ::mdp      ! Accreted dust mass of each fluid (sinks)
+#endif
      real(dp),allocatable,dimension(:)     ::up       ! Specific energy
      real(dp),allocatable,dimension(:)     ::phip     ! Potential
      real(dp),allocatable,dimension(:)     ::charge   ! Charge

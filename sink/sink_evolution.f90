@@ -267,6 +267,9 @@ contains
     use constants
     use amr_parameters, only: ndim, twotondim
     use hydro_parameters, only: nvar, nener
+#if NFLUID>0
+    use hydro_parameters, only: nfluid, irhomf
+#endif
     use ramses_commons, only: ramses_t
     use pm_commons, only: part_t, cross
     use params_module
@@ -296,6 +299,12 @@ contains
     real(kind=8)::m_acc,e_acc
     real(kind=8),dimension(1:ndim)::p_acc,l_acc,vel_gas
     real(kind=8),dimension(1:nvar)::passive_acc
+#if NFLUID>0
+    integer::ifluid
+    real(kind=8)::dd_acc
+    real(kind=8),dimension(1:ndim)::vd_rel
+    real(kind=8),dimension(1:nfluid)::md_acc
+#endif
     integer::i,j,k,ii,jj,kk,icelln,igridn,ind,idim,ivar
     real(kind=8)::d,e,ethermal,r2_sink,v_bondi,cs,rho_gas,velocity
     real(kind=8)::weight,r_rel
@@ -576,6 +585,9 @@ contains
 
     ! Loop over all cells in the accretion region, proceeding with accretion
     m_acc=0.0d0; e_acc = 0.0d0; x_acc=0.0d0; p_acc=0.0d0; l_acc=0.0d0; passive_acc=0.0d0
+#if NFLUID>0
+    md_acc=0.0d0
+#endif
     do j = 1, nBHnei
 
        ! Compute neighbouring cell coordinates
@@ -657,6 +669,22 @@ contains
           l_acc(1:ndim) = l_acc(1:ndim) + d_acc * cross(x_rel(1:ndim), v_rel(1:ndim)) * vol_loc * dx_loc
        endif
 
+#if NFLUID>0
+       ! Dust accreted with the gas (already removed from the cell by the passive scalar loop)
+       do ifluid=1,nfluid
+          dd_acc=d_acc*m%uold(icelln,irhomf(ifluid),igridn)/d
+          vd_rel(1:ndim)=m%uold(icelln,irhomf(ifluid)+1:irhomf(ifluid)+ndim,igridn) &
+               & /max(dble(m%uold(icelln,irhomf(ifluid),igridn)),r%smallr)-p%vp(ipart,1:ndim)
+          m_acc=m_acc+dd_acc*vol_loc
+          md_acc(ifluid)=md_acc(ifluid)+dd_acc*vol_loc
+          if(r%momentum_conserving)then
+             x_acc(1:ndim)=x_acc(1:ndim)+dd_acc*x_rel(1:ndim)*vol_loc*dx_loc
+             p_acc(1:ndim)=p_acc(1:ndim)+dd_acc*vd_rel(1:ndim)*vol_loc
+             l_acc(1:ndim)=l_acc(1:ndim)+dd_acc*cross(x_rel(1:ndim),vd_rel(1:ndim))*vol_loc*dx_loc
+          endif
+       end do
+#endif
+
        ! Passive scalars
 #if NVAR>NENER+6
        if(r%agn)then
@@ -676,7 +704,9 @@ contains
     p%vp(ipart,1:ndim)                  = p%vp(ipart,1:ndim) + p_acc(1:ndim) / ( p%mp(ipart) + m_acc )
     p%jp(ipart,1:ndim)                  = ( p%mp(ipart) * p%jp(ipart,1:ndim) + l_acc(1:ndim) ) / ( p%mp(ipart) + m_acc )
     if(.not.r%sink_fix_mass)p%mp(ipart) = p%mp(ipart) + m_acc
-
+#if NFLUID>0
+    if(.not.r%sink_fix_mass)p%mdp(ipart,1:nfluid) = p%mdp(ipart,1:nfluid) + md_acc(1:nfluid)
+#endif
     ! Save accreted mass to total
     macc_loc = macc_loc + m_acc
 

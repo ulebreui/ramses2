@@ -167,6 +167,9 @@ subroutine init_sink(r,g,p)
   use amr_parameters, only: ndim
   use amr_commons, only: run_t,global_t
   use pm_parameters, only: SINK_TYPE
+#if NFLUID>0
+  use hydro_parameters, only: nfluid
+#endif
   use pm_commons, only: part_t
   implicit none
   type(run_t)::r
@@ -184,10 +187,17 @@ subroutine init_sink(r,g,p)
   allocate(p%mp    (r%nsinkmax))
   allocate(p%tp    (r%nsinkmax))
   allocate(p%tm    (r%nsinkmax))
+#if NFLUID>0
+  allocate(p%mdp   (r%nsinkmax,nfluid))
+  p%mdp=0.0d0
+#endif
   allocate(p%levelp(r%nsinkmax))
   allocate(p%idp   (r%nsinkmax))
   allocate(p%idm   (r%nsinkmax))
   p%nvaralloc=4*ndim+6
+#if NFLUID>0
+  p%nvaralloc=p%nvaralloc+nfluid
+#endif
 #ifdef OUTPUT_PARTICLE_POTENTIAL
   allocate(p%phip  (r%nsinkmax))
   p%nvaralloc=p%nvaralloc+1

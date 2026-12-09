@@ -137,6 +137,9 @@ subroutine sink_formation(r,g,m,p,c,msink_loc)
   use rng
   use constants
   use hydro_parameters, only: nvar
+#if NFLUID>0
+  use hydro_parameters, only: nfluid, irhomf
+#endif
   use amr_parameters, only: ndim, twotondim
   use amr_commons, only: run_t, global_t, mesh_t
   use pm_commons, only: part_t
@@ -164,6 +167,10 @@ subroutine sink_formation(r,g,m,p,c,msink_loc)
   integer,dimension(1:g%ncpu)::nsink_cpu
   integer::i,j,icpu,ilevel,nsink,nsink_loc,peak_nr,igrid,ind,idim
   real(kind=8)::purity,mgas,mseed,dgas,dseed,mass_frac
+#if NFLUID>0
+  integer::ifluid
+  real(kind=8)::mdust_seed
+#endif
   logical::ok
 
 #if NDIM>2
@@ -261,6 +268,16 @@ subroutine sink_formation(r,g,m,p,c,msink_loc)
         p%mp(p%npart)=mseed
         dseed=mseed/vol
         mass_frac=1.0d0-dseed/m%uold(ind,1,igrid)
+#if NFLUID>0
+        ! Dust taken with the seed (removed by the scaling of uold below)
+        mdust_seed=0.0d0
+        do ifluid=1,nfluid
+           p%mdp(p%npart,ifluid)=m%uold(ind,irhomf(ifluid),igrid)*dseed/m%uold(ind,1,igrid)*vol
+           mdust_seed=mdust_seed+p%mdp(p%npart,ifluid)
+        end do
+        p%mp(p%npart)=p%mp(p%npart)+mdust_seed
+        msink_loc=msink_loc+mdust_seed
+#endif
         m%uold(ind,1:nvar,igrid)=m%uold(ind,1:nvar,igrid)*mass_frac
         msink_loc=msink_loc+mseed
 #endif

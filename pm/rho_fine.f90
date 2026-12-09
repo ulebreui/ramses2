@@ -200,6 +200,9 @@ subroutine multipole_leaf_cells(r,g,m,ilevel)
   use amr_parameters, only: ndim, twotondim, dp
   use amr_commons, only: run_t, global_t, mesh_t
   use cache_commons
+#if NFLUID>0
+  use hydro_parameters, only: nfluid, irhomf
+#endif
   implicit none
   type(run_t)::r
   type(global_t)::g
@@ -212,6 +215,9 @@ subroutine multipole_leaf_cells(r,g,m,ilevel)
   ! routine is not even called.
   !-------------------------------------------------------------------
   integer::igrid,ind,idim,ivar,nstride,icell
+#if NFLUID>0
+  integer::ifluid
+#endif
   real(kind=8),dimension(1:ndim)::xx
   real(kind=8)::dx_loc,vol_loc,mmm,dd
   logical::leaf_cell
@@ -255,6 +261,18 @@ subroutine multipole_leaf_cells(r,g,m,ilevel)
            do idim=1,ndim
               m%unew(ind,idim+1,igrid)=m%unew(ind,idim+1,igrid)+mmm*xx(idim)
            end do
+#if NFLUID>0
+           ! Add dust mass
+           if(r%mf_poisson)then
+              do ifluid=1,nfluid
+                 mmm=max(m%uold(ind,irhomf(ifluid),igrid),0.0d0)*vol_loc
+                 m%unew(ind,1,igrid)=m%unew(ind,1,igrid)+mmm
+                 do idim=1,ndim
+                    m%unew(ind,idim+1,igrid)=m%unew(ind,idim+1,igrid)+mmm*xx(idim)
+                 end do
+              end do
+           endif
+#endif
 #endif
            ! Add analytical density profile
            if(r%gravity_test)then
@@ -1351,6 +1369,9 @@ subroutine split_part(s,p,ilevel)
   integer,dimension(1:ndim)::ii,ix,ix_ref
   integer(kind=8),dimension(0:ndim)::hash_key
   integer::i,ipart,jpart,idim,icell,igrid,ilev
+#if NFLUID>0
+  integer::ifluid
+#endif
   integer::npart_coarse,npart_fine
   real(kind=8)::dx_loc,vol_loc
   real(kind=8)::mp_tmp
@@ -1527,6 +1548,16 @@ subroutine split_part(s,p,ilevel)
            p%tm(ipart)=p%tm(jpart)
            p%tm(jpart)=mp_tmp
         endif
+#if NFLUID>0
+        ! Swap accreted dust masses
+        if(allocated(p%mdp))then
+           do ifluid=1,size(p%mdp,2)
+              mp_tmp=p%mdp(ipart,ifluid)
+              p%mdp(ipart,ifluid)=p%mdp(jpart,ifluid)
+              p%mdp(jpart,ifluid)=mp_tmp
+           end do
+        endif
+#endif
         ! Swap specific energy
         if(allocated(p%up))then
            mp_tmp=p%up(ipart)

@@ -72,6 +72,9 @@ end subroutine r_synchro_hydro_fine
 subroutine synchro_hydro_fine(r,m,ilevel,dteff)
   use amr_parameters, only: ndim, twotondim, dp
   use amr_commons, only: run_t, mesh_t
+#if NFLUID>0
+  use hydro_parameters, only: nfluid, irhomf
+#endif
   implicit none
   type(run_t)::r
   type(mesh_t)::m
@@ -82,6 +85,9 @@ subroutine synchro_hydro_fine(r,m,ilevel,dteff)
   !--------------------------------------------------------------
   integer::igrid,ind
   integer::idim
+#if NFLUID>0
+  integer::ifluid
+#endif
   real(kind=8)::ener
 
 #ifdef HYDRO
@@ -102,11 +108,27 @@ subroutine synchro_hydro_fine(r,m,ilevel,dteff)
            m%uold(ind,idim+1,igrid)=m%uold(ind,idim+1,igrid)+&
                 & max(m%uold(ind,1,igrid),real(r%smallr,kind=dp))*m%f(ind,idim,igrid)*dteff
         end do
+#if NFLUID>0
+        do ifluid=1,nfluid
+           do idim=1,ndim
+              m%uold(ind,irhomf(ifluid)+idim,igrid)=m%uold(ind,irhomf(ifluid)+idim,igrid)+&
+                   & max(m%uold(ind,irhomf(ifluid),igrid),real(r%smallr,kind=dp))*m%f(ind,idim,igrid)*dteff
+           end do
+        end do
+#endif
 #else
         do idim=1,ndim
            m%uold(ind,idim+1,igrid)=m%uold(ind,idim+1,igrid)+&
                 & max(dble(m%uold(ind,1,igrid)),r%smallr)*r%constant_gravity(idim)*dteff
         end do
+#if NFLUID>0
+        do ifluid=1,nfluid
+           do idim=1,ndim
+              m%uold(ind,irhomf(ifluid)+idim,igrid)=m%uold(ind,irhomf(ifluid)+idim,igrid)+&
+                   & max(dble(m%uold(ind,irhomf(ifluid),igrid)),r%smallr)*r%constant_gravity(idim)*dteff
+           end do
+        end do
+#endif
 #endif
         ! Update total energy
         do idim=1,3
@@ -159,6 +181,9 @@ end subroutine r_gravity_hydro_fine
 subroutine gravity_hydro_fine(r,g,m,ilevel)
   use amr_parameters, only: ndim, twotondim
   use amr_commons, only: run_t, global_t, mesh_t
+#if NFLUID>0
+  use hydro_parameters, only: nfluid, irhomf
+#endif
   implicit none
   type(run_t)::r
   type(global_t)::g
@@ -171,6 +196,10 @@ subroutine gravity_hydro_fine(r,g,m,ilevel)
   !--------------------------------------------------------------
   integer::igrid,ind
   real(kind=8)::d,u,v,w,e_kin,e_prim,d_old,fact
+#if NFLUID>0
+  integer::ifluid,idim
+  real(kind=8)::dd_old
+#endif
 
 #ifdef HYDRO
 
@@ -211,6 +240,23 @@ subroutine gravity_hydro_fine(r,g,m,ilevel)
         m%unew(ind,4,igrid)=d*w
         e_kin=0.5d0*d*(u**2+v**2+w**2)
         m%unew(ind,5,igrid)=e_prim+e_kin
+#if NFLUID>0
+        ! Dust: same half-step source, rho_d(old)*g*dt/2 on the momentum
+        do ifluid=1,nfluid
+           dd_old=max(dble(m%uold(ind,irhomf(ifluid),igrid)),r%smallr)
+#ifdef GRAV
+           do idim=1,ndim
+              m%unew(ind,irhomf(ifluid)+idim,igrid)=m%unew(ind,irhomf(ifluid)+idim,igrid) &
+                   & +dd_old*m%f(ind,idim,igrid)*0.5d0*g%dtnew(ilevel)
+           end do
+#else
+           do idim=1,ndim
+              m%unew(ind,irhomf(ifluid)+idim,igrid)=m%unew(ind,irhomf(ifluid)+idim,igrid) &
+                   & +dd_old*r%constant_gravity(idim)*0.5d0*g%dtnew(ilevel)
+           end do
+#endif
+        end do
+#endif
      end do
   end do
 

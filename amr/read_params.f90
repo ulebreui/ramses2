@@ -360,8 +360,14 @@ subroutine m_read_params(pst)
   integer::mf_drag_solver=0
   logical::mf_backreaction=.true.,mf_gasheating=.false.,mf_kwok_drag_correction=.false.
   logical::mf_scal_size=.false.,mf_scal_dens=.false.
+  logical::mf_poisson=.true.
   integer::ifluid,ipscal_ref
   real(kind=8),dimension(1:nfluid)::mf_grainsize=1d-5,mf_graindens=1d0,Kdrag_dustywave=0.0d0
+  logical::mf_mrn=.false.
+  integer::mf_ndust_max_mrn=nfluid
+  real(kind=8)::mf_size_min=5.0d-7,mf_size_max=2.5d-5,mf_mrn_index=3.5d0
+  real(kind=8)::a_mrn,eps_mrn
+  real(kind=8),dimension(1:nfluid+1)::s_mrn
   integer::dir_dustywave=1
   real(kind=8)::k_dustywave=1.0d0,v0_dustywave=1.0d-2,cs0_dustywave=1.0d0
   real(kind=8)::rho0_dustywave=1.0d0,drho_dustywave=1.0d-2
@@ -838,7 +844,8 @@ subroutine m_read_params(pst)
   ! Multifluid parameters
   namelist/mf_params/mf_cs,mf_dust2gas,mf_common_hydro,mf_common_hydro_switch &
        & ,mf_drag_solver,mf_backreaction,mf_gasheating,mf_kwok_drag_correction &
-       & ,mf_grainsize,mf_graindens,Kdrag_dustywave,mf_scal_size,mf_scal_dens &
+       & ,mf_grainsize,mf_graindens,Kdrag_dustywave,mf_scal_size,mf_scal_dens, mf_poisson &
+       & ,mf_mrn,mf_size_min,mf_size_max,mf_mrn_index,mf_ndust_max_mrn &
        & ,dir_dustywave,k_dustywave,v0_dustywave,cs0_dustywave,rho0_dustywave,drho_dustywave
 #endif
   associate(s=>pst%s)
@@ -1337,11 +1344,12 @@ subroutine m_read_params(pst)
   ! Check for multifluid dust: modules not yet adapted
   ! (they would treat the dust variables as gas passive scalars)
   !--------------------------------------------------
-  if(sink.or.star.or.s%r%core.or.cr.or.rt &
+  if(star.or.s%r%core.or.cr.or.rt &
        & .or.thermal_feedback.or.mechanical_feedback.or.mechanical_feedback_kimm)then
-     write(*,*)'Error: NFLUID>0 is not yet compatible with sink, star, core, cr, rt or feedback'
+     write(*,*)'Error: NFLUID>0 is not yet compatible with star, core, cr, rt or feedback'
      nml_ok=.false.
   endif
+  
   if(mf_drag_solver/=0.and.mf_drag_solver/=-1)then
      write(*,*)'Error: mf_drag_solver must be 0 (no drag) or -1 (implicit)'
      nml_ok=.false.
@@ -1355,6 +1363,14 @@ subroutine m_read_params(pst)
   endif
   if(merge(1,0,mf_scal_size)+merge(1,0,mf_scal_dens)>mfpscal)then
      write(*,*)'Error: mf_scal_size/mf_scal_dens need MFPSCAL >= ',merge(1,0,mf_scal_size)+merge(1,0,mf_scal_dens)
+     nml_ok=.false.
+  endif
+  if(mf_mrn.and.(mf_ndust_max_mrn<1.or.mf_ndust_max_mrn>nfluid))then
+     write(*,*)'Error: mf_ndust_max_mrn must be in [1,nfluid]'
+     nml_ok=.false.
+  endif
+  if(mf_mrn.and.mf_size_min>=mf_size_max)then
+     write(*,*)'Error: mf_mrn needs mf_size_min < mf_size_max'
      nml_ok=.false.
   endif
 #if defined(_CUDA) || defined(_METAL)
@@ -1787,7 +1803,12 @@ subroutine m_read_params(pst)
      nml_ok=.false.
   endif
 #endif
-
+#if NFLUID>0
+  if(sink.and.sink_mechanical)then
+     write(*,*)'Error: sink_mechanical does not accrete the dust fluids (NFLUID>0)'
+     call m_clean_abort(pst)
+  endif
+#endif
   ! Ambipolar diffusion in the unsplit CPU solver
   if(nambipolar==1)then
 #if !defined(MHD) || NDIM!=3
@@ -2076,6 +2097,28 @@ subroutine m_read_params(pst)
   s%r%mf_cs=mf_cs
   s%r%mf_common_hydro=mf_common_hydro
   s%r%mf_common_hydro_switch=mf_common_hydro_switch
+  ! MRN distribution (RAMSES_ISM mf_init_dust_to_gas_ratio and mf_size_dust):
+  ! nfluid log bins from mf_size_min to mf_size_max [cm], grain size = geometric mean of the bin,
+  ! dust-to-gas ratio of each bin from n(s) ~ s^-mf_mrn_index, total = mf_dust2gas(1)
+  if(mf_mrn)then
+     do ifluid=1,nfluid+1
+        s_mrn(ifluid)=10.0d0**(log10(mf_size_max/mf_size_min)*dble(ifluid-1)/dble(nfluid)+log10(mf_size_min))
+     end do
+     a_mrn=0.0d0
+     do ifluid=1,mf_ndust_max_mrn
+        a_mrn=a_mrn+s_mrn(ifluid+1)**(4.0d0-mf_mrn_index)-s_mrn(ifluid)**(4.0d0-mf_mrn_index)
+     end do
+     eps_mrn=mf_dust2gas(1)
+     do ifluid=1,nfluid
+        mf_grainsize(ifluid)=sqrt(s_mrn(ifluid)*s_mrn(ifluid+1))
+        mf_dust2gas(ifluid)=1.0d-10
+        if(ifluid<=mf_ndust_max_mrn)then
+           mf_dust2gas(ifluid)=eps_mrn*(s_mrn(ifluid+1)**(4.0d0-mf_mrn_index)-s_mrn(ifluid)**(4.0d0-mf_mrn_index))/a_mrn
+        endif
+        write(*,'(" MRN: fluid ",I0,", grain size = ",ES11.4," cm, dust-to-gas ratio = ",ES11.4)') &
+             & ifluid,mf_grainsize(ifluid),mf_dust2gas(ifluid)
+     end do
+  endif
   s%r%mf_dust2gas=mf_dust2gas
   s%r%mf_drag_solver=mf_drag_solver
   s%r%mf_backreaction=mf_backreaction
@@ -2086,6 +2129,7 @@ subroutine m_read_params(pst)
   s%r%Kdrag_dustywave=Kdrag_dustywave
   s%r%mf_scal_size=mf_scal_size
   s%r%mf_scal_dens=mf_scal_dens
+  s%r%mf_poisson=mf_poisson
 #if MFPSCAL>0
   ! Named scalars take the first slots, in this order (RAMSES_ISM init_multifluid)
   do ifluid=1,nfluid
