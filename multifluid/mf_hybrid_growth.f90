@@ -161,6 +161,7 @@ subroutine mf_hybrid_growth_fine(s,ilevel)
 #endif
         call mf_turb_scales(r,rhog,pres,cs,dx,gacc,scale_v,vturb,tL,turb_ok)
         call mf_dv_matrix(r,ns+1,ts,mgr,vd,cs,vturb,tL,turb_ok,scale_m,dvij)
+
         dv_full(1:ns,1:ns)=dvij(1:ns,1:ns)
         dv_hyb(1:ns)=dvij(1:ns,ns+1)
         dv_hyb(ns+1)=dvij(ns+1,ns+1)
