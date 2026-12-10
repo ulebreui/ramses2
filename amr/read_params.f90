@@ -364,6 +364,8 @@ subroutine m_read_params(pst)
   logical::mf_smallr_fix=.false.
   logical::mf_stepinski=.false.
   real(kind=8)::mf_vturb=2.0d4,mf_v_frag=1.5d3
+  integer::mf_vturb_model=0,mf_tL_model=0
+  logical::mf_dust_growth=.false.,mf_turb_grow=.false.,mf_brow_grow=.false.,mf_drift_grow=.false.
   integer::ifluid,ipscal_ref
   real(kind=8),dimension(1:nfluid)::mf_grainsize=1d-5,mf_graindens=1d0,Kdrag_dustywave=0.0d0
   logical::mf_mrn=.false.
@@ -373,7 +375,7 @@ subroutine m_read_params(pst)
   real(kind=8),dimension(1:nfluid+1)::s_mrn
   integer::dir_dustywave=1
   real(kind=8)::k_dustywave=1.0d0,v0_dustywave=1.0d-2,cs0_dustywave=1.0d0
-  real(kind=8)::rho0_dustywave=1.0d0,drho_dustywave=1.0d-2
+  real(kind=8)::rho0_dustywave=1.0d0,drho_dustywave=1.0d-2,vshear_dustywave=0.0d0
 #endif
 
   real(kind=8)::smallc=1.d-10
@@ -849,8 +851,9 @@ subroutine m_read_params(pst)
        & ,mf_drag_solver,mf_backreaction,mf_gasheating,mf_kwok_drag_correction &
        & ,mf_grainsize,mf_graindens,Kdrag_dustywave,mf_scal_size,mf_scal_dens, mf_poisson &
        & ,mf_mrn,mf_size_min,mf_size_max,mf_mrn_index,mf_ndust_max_mrn,mf_smallr_fix &
-       & ,mf_stepinski,mf_vturb,mf_v_frag &
-       & ,dir_dustywave,k_dustywave,v0_dustywave,cs0_dustywave,rho0_dustywave,drho_dustywave
+       & ,mf_stepinski,mf_vturb,mf_v_frag,mf_vturb_model,mf_tL_model &
+       & ,mf_dust_growth,mf_turb_grow,mf_brow_grow,mf_drift_grow &
+       & ,dir_dustywave,k_dustywave,v0_dustywave,cs0_dustywave,rho0_dustywave,drho_dustywave, vshear_dustywave
 #endif
   associate(s=>pst%s)
 
@@ -1380,6 +1383,43 @@ subroutine m_read_params(pst)
   if(mf_stepinski.and..not.mf_scal_size)then
    write(*,*)'Error: mf_stepinski needs mf_scal_size=.true. (MFPSCAL>0)'
    nml_ok=.false.
+  endif
+    if(mf_vturb_model<0.or.mf_vturb_model>1)then
+     write(*,*)'Error: mf_vturb_model must be 0 (constant) or 1 (local dispersion)'
+     nml_ok=.false.
+  endif
+  if(mf_tL_model<0.or.mf_tL_model>1)then
+     write(*,*)'Error: mf_tL_model must be 0 (c_s/|g|) or 1 (dx/v_turb)'
+     nml_ok=.false.
+  endif
+    if(mf_dust_growth)then
+#ifndef COALA
+     write(*,*)'Error: mf_dust_growth needs the COALA library (compile with COALA=1)'
+     nml_ok=.false.
+#endif
+     if(nfluid<2)then
+        write(*,*)'Error: mf_dust_growth needs NFLUID>=2 (COALA bins)'
+        nml_ok=.false.
+     endif
+     if(mf_stepinski.or.mf_scal_size)then
+        write(*,*)'Error: mf_dust_growth (fixed-size bins) is incompatible with mf_stepinski and mf_scal_size'
+        nml_ok=.false.
+     endif
+     if(mf_size_min>=mf_size_max)then
+        write(*,*)'Error: mf_dust_growth needs mf_size_min < mf_size_max'
+        nml_ok=.false.
+     endif
+     if(.not.(mf_turb_grow.or.mf_brow_grow.or.mf_drift_grow))then
+        write(*,*)'Warning: mf_dust_growth without mf_turb_grow, mf_brow_grow or mf_drift_grow: no growth'
+     endif
+      if(.not.mf_mrn)then
+        write(*,*)'Error: mf_dust_growth needs mf_mrn=.true. (COALA bins = MRN bins)'
+        nml_ok=.false.
+     endif
+    if(mf_vturb_model/=0)then
+        write(*,*)'Error: mf_dust_growth only supports mf_vturb_model=0 for now'
+        nml_ok=.false.
+     endif
   endif
 #if defined(_CUDA) || defined(_METAL)
   write(*,*)'Error: NFLUID>0 (multifluid dust) is only available on CPU'
@@ -2142,6 +2182,14 @@ subroutine m_read_params(pst)
   s%r%mf_stepinski=mf_stepinski
   s%r%mf_vturb=mf_vturb
   s%r%mf_v_frag=mf_v_frag
+  s%r%mf_vturb_model=mf_vturb_model
+  s%r%mf_tL_model=mf_tL_model
+  s%r%mf_dust_growth=mf_dust_growth
+  s%r%mf_turb_grow=mf_turb_grow
+  s%r%mf_brow_grow=mf_brow_grow
+  s%r%mf_drift_grow=mf_drift_grow
+  s%r%mf_size_min=mf_size_min
+  s%r%mf_size_max=mf_size_max
 #if MFPSCAL>0
   ! Named scalars take the first slots, in this order (RAMSES_ISM init_multifluid)
   do ifluid=1,nfluid
@@ -2161,6 +2209,7 @@ subroutine m_read_params(pst)
   s%r%cs0_dustywave=cs0_dustywave
   s%r%rho0_dustywave=rho0_dustywave
   s%r%drho_dustywave=drho_dustywave
+  s%r%vshear_dustywave=vshear_dustywave
 #endif
 
   s%r%smagorinsky_lilly_constant=smagorinsky_lilly_constant

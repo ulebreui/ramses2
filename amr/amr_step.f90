@@ -29,6 +29,11 @@ recursive subroutine m_amr_step(pst,ilevel,icount,done)
 #if NFLUID>0 && MFPSCAL>0
   use monodisperse_growth_module, only: r_monodisperse_growth_fine
 #endif
+#if NFLUID>0
+#ifdef COALA
+  use coala_growth_module, only: r_coala_growth_fine
+#endif
+#endif
   use cooling_fine_module, only: r_cooling_fine
   use newdt_fine_module, only: m_newdt_fine,r_broadcast_dt,in_broadcast_dt_t
   use movie_module, only: m_output_frame
@@ -477,6 +482,15 @@ recursive subroutine m_amr_step(pst,ilevel,icount,done)
            call m_timer('multifluid - growth','start')
            call r_monodisperse_growth_fine(pst,ilevel,1)
         endif
+#endif
+#if NFLUID>0
+#ifdef COALA
+        ! COALA polydisperse growth of the dust fluids, after the drag
+        if(r%mf_dust_growth)then
+           call m_timer('multifluid - coala','start')
+           call r_coala_growth_fine(pst,ilevel,1)
+        endif
+#endif
 #endif
 
         ! Operator-split non-ideal MHD diffusion of bold

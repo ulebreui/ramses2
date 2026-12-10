@@ -34,6 +34,7 @@ NION = 0
 NPSCAL = 0
 NFLUID = 0
 MFPSCAL = 0
+COALA = 0
 NRTGRP = 1
 NCRGRP = 1
 NHILBERT = 1
@@ -77,6 +78,9 @@ BUILDDATE = $(shell date +"%D-%T")
 BUILDCOMMAND = ${MAKE} ${MAKEFLAGS}
 DEFINES += -DNDIM=$(NDIM)
 DEFINES += -DNFLUID=$(NFLUID) -DMFPSCAL=$(MFPSCAL)
+ifeq ($(COALA),1)
+   DEFINES += -DCOALA
+endif
 ifeq ($(HYDRO),1)
    DEFINES += -DNVAR=$(NVAR)
 endif
@@ -326,7 +330,7 @@ endif
 LIBS += $(LIBMPI) $(LIBFFTW)
 #############################################################################
 # Sources directories are searched in this exact order
-VPATH = $(PATCH):$(GPU_PATH):$(METAL_PATH):../feedback:../sink:../star:../cooling:../turb:../hydro:../pm:../poisson:../amr:../clump:../mdl1:../rt:../cr:../lightcone:../core:../multifluid
+VPATH = $(PATCH):$(GPU_PATH):$(METAL_PATH):../feedback:../sink:../star:../cooling:../turb:../hydro:../pm:../poisson:../amr:../clump:../mdl1:../rt:../cr:../lightcone:../core:../multifluid:../coala:../coala/lib_coala:../coala/lib_coala/coag_term:../coala/lib_coala/frag_term
 #############################################################################
 # Modules
 MODOBJ = color_module.o amr_parameters.o hydro_parameters.o rt_parameters.o cr_parameters.o oct_commons.o \
@@ -369,7 +373,7 @@ MODOBJ +=  multigrid_fine_coarse.o rho_fine.o upload.o init_xion.o \
 	 interpol_hydro.o update_time.o timer.o init_refine_basegrid.o load_balance.o refine_utils.o \
 	 grav_ana.o interpol_phi.o phi_fine_cg.o force_fine.o poisson_flag.o multigrid_fine_commons.o \
 	 boundana.o cr_boundana.o godunov_utils.o mf_godunov_utils.o write_screen.o courant_fine.o newdt_fine.o \
-	 godunov_fine.o multifluid_drag.o monodisperse_growth.o umuscl.o synchro_hydro_fine.o source_hydro_fine.o cooling_fine.o \
+	 godunov_fine.o multifluid_drag.o mf_growth_utils.o monodisperse_growth.o umuscl.o synchro_hydro_fine.o source_hydro_fine.o cooling_fine.o \
 	 input_hydro_condinit.o input_hydro_gadget.o init_flow_fine.o \
 	 condinit.o vecpotentialinit.o init_refine_adaptive.o init_refine_restart.o \
 	 init_refine_ramses.o title.o units.o move_fine.o rho_ana.o \
@@ -377,6 +381,16 @@ MODOBJ +=  multigrid_fine_coarse.o rho_fine.o upload.o init_xion.o \
 	 rt_star_feedback.o sink_formation.o tree_formation.o \
 	 sink_evolution.o sink_mechanical.o sink_merger.o task_manager.o rt_step.o cr_step.o amr_step.o \
 	 adaptive_loop.o write_gitinfo.o
+
+# COALA library 
+ifeq ($(COALA),1)
+MODOBJ += coala_precision.o coala_progress_bar.o coala_tension_module.o coala_polynomials_legendre.o \
+	 coala_GQ_legendre_nodes_weights.o coala_init_grid.o coala_collision_kernels.o coala_reconstruction_g.o \
+	 coagflux_functions_GQ.o coagintflux_functions_GQ.o fragflux_functions_GQ.o fragintflux_functions_GQ.o \
+	 coala_generate_flux_intflux.o coala_generate_tabflux_tabintflux.o coala_limiter.o \
+	 coala_L2proj_legbasis_GQ.o coala_solver_DG.o coala_compute_coag_frag.o coala_interface.o
+MODOBJ += coala_parameters.o coala_commons.o coala_growth.o
+endif
 MODOBJ += core_params.o core_sf_support.o star_formation_common.o
 ifeq ($(COMPILER),NVHPC)
    MODOBJ += gpu_core.o gpu_core_merger.o gpu_core_star.o gpu_phew.o

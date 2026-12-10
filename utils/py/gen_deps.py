@@ -23,7 +23,9 @@ SRCDIRS = [
     'amr', 'hydro', 'pm', 'poisson', 'cooling', 'rt', 'gpu',
     'turb', 'clump', 'sink', 'star', 'feedback', 'mdl1', 'lightcone',
     'metal', 'cr', 'core', 'multifluid',
+    'coala','coala/lib_coala', 'coala/lib_coala/coag_term', 'coala/lib_coala/frag_term',
 ]
+
 EXTS = ('.f90', '.cuf')
 
 BASENAME_OVERRIDE = {
@@ -40,6 +42,7 @@ MACRO_TO_MAKE = {
     'DO_RTZ': 'DO_RTZ',
     'TURB':   'TURB',
     'DO_CR':  'DO_CR',
+    'COALA':  'COALA',
 }
 
 # Macros whose guard is a full literal ifeq string (not the $(VAR),1 pattern)

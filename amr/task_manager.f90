@@ -111,6 +111,11 @@ function worker_init(mdl) result(pst)
 #if NFLUID>0 && MFPSCAL>0
   use monodisperse_growth_module, only: r_monodisperse_growth_fine
 #endif
+#if NFLUID>0
+#ifdef COALA
+  use coala_growth_module, only: r_coala_growth_fine
+#endif
+#endif
   use cooling_fine_module, only: r_cooling_fine
   use init_xion_module, only: r_init_xion
   use star_formation_module, only: r_star_formation
@@ -263,6 +268,11 @@ function worker_init(mdl) result(pst)
 #endif
 #if NFLUID>0 && MFPSCAL>0
   call mdl_add_service(pst%s%mdl,MDL_MONODISPERSE_GROWTH,    pst,C_FUNLOC(r_monodisperse_growth_fine),1,0,"monodisperse_growth")
+#endif
+#if NFLUID>0
+#ifdef COALA
+  call mdl_add_service(pst%s%mdl,MDL_COALA_GROWTH,           pst,C_FUNLOC(r_coala_growth_fine),1,0,"coala_growth")
+#endif
 #endif
   call mdl_add_service(pst%s%mdl,MDL_COOLING_FINE,           pst,C_FUNLOC(r_cooling_fine),1,0,"cooling_fine")
   call mdl_add_service(pst%s%mdl,MDL_INIT_XION,              pst,C_FUNLOC(r_init_xion),1,0,"init_xion")

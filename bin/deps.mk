@@ -12,6 +12,24 @@ call_back.o: amr_commons.o amr_parameters.o clfind_commons.o ramses_commons.o
 clfind_commons.o: amr_parameters.o hash.o
 clump_finder.o: amr_parameters.o boundaries.o cache.o cache_commons.o clump_merger.o marshal.o mdl.o mdl_commons.o multigrid_fine_coarse.o nbors_utils.o output_amr.o output_clump.o output_part.o ramses_commons.o
 clump_merger.o: amr_commons.o amr_parameters.o boundaries.o cache.o cache_commons.o clfind_commons.o hash.o hilbert.o marshal.o mdl.o mdl_commons.o nbors_utils.o pm_commons.o ramses_commons.o
+coagflux_functions_GQ.o: coala_collision_kernels.o coala_polynomials_legendre.o coala_precision.o
+coagintflux_functions_GQ.o: coagflux_functions_GQ.o coala_polynomials_legendre.o coala_precision.o
+coala_GQ_legendre_nodes_weights.o: coala_precision.o
+coala_L2proj_legbasis_GQ.o: coala_polynomials_legendre.o coala_precision.o coala_tension_module.o
+coala_collision_kernels.o: coala_precision.o
+coala_commons.o: coala_precision.o
+coala_compute_coag_frag.o: coala_L2proj_legbasis_GQ.o coala_precision.o coala_progress_bar.o coala_solver_DG.o
+coala_generate_flux_intflux.o: coala_precision.o
+coala_generate_tabflux_tabintflux.o: coagflux_functions_GQ.o coagintflux_functions_GQ.o coala_precision.o coala_progress_bar.o fragflux_functions_GQ.o fragintflux_functions_GQ.o
+coala_growth.o: amr_commons.o coala_GQ_legendre_nodes_weights.o coala_commons.o coala_generate_tabflux_tabintflux.o coala_parameters.o coala_polynomials_legendre.o coala_precision.o hydro_parameters.o
+coala_init_grid.o: coala_precision.o
+coala_interface.o: coala_L2proj_legbasis_GQ.o coala_compute_coag_frag.o coala_limiter.o coala_precision.o
+coala_limiter.o: coala_generate_flux_intflux.o coala_polynomials_legendre.o coala_precision.o coala_reconstruction_g.o
+coala_parameters.o: coala_precision.o
+coala_polynomials_legendre.o: coala_precision.o
+coala_progress_bar.o: coala_precision.o
+coala_reconstruction_g.o: coala_polynomials_legendre.o coala_precision.o
+coala_solver_DG.o: coala_L2proj_legbasis_GQ.o coala_generate_flux_intflux.o coala_limiter.o coala_polynomials_legendre.o coala_precision.o
 condinit.o: amr_commons.o amr_parameters.o constants.o hydro_parameters.o input_hydro_condinit.o
 cooling_fine.o: amr_commons.o amr_parameters.o constants.o cooling_module.o coolrates_module.o hydro_parameters.o mdl.o mdl_commons.o ramses_commons.o rt_parameters.o
 cooling_module.o: constants.o
@@ -45,6 +63,8 @@ feedback.o: amr_parameters.o boundaries.o cache.o cache_commons.o cr_parameters.
 feedback_kimm.o: amr_commons.o amr_parameters.o boundaries.o cache.o cache_commons.o cr_parameters.o godunov_fine.o hash.o hydro_parameters.o marshal.o mdl.o nbors_utils.o pm_commons.o ramses_commons.o
 flag_utils.o: amr_commons.o amr_parameters.o boundaries.o cache.o cache_commons.o hilbert.o hydro_flag.o marshal.o mdl.o mdl_commons.o nbors_utils.o pm_commons.o pm_parameters.o ramses_commons.o rt_flag.o smooth.o
 force_fine.o: multigrid_fine_coarse.o
+fragflux_functions_GQ.o: coala_collision_kernels.o coala_polynomials_legendre.o coala_precision.o
+fragintflux_functions_GQ.o: coala_collision_kernels.o coala_polynomials_legendre.o coala_precision.o fragflux_functions_GQ.o
 gadgetreadfile.o: amr_parameters.o
 godunov_fine.o: amr_commons.o amr_parameters.o boundaries.o cache.o cache_commons.o hydro_commons.o hydro_parameters.o marshal.o mdl.o mdl_commons.o nbors_utils.o nimhd_ambipolar.o ramses_commons.o
 godunov_utils.o: amr_commons.o amr_parameters.o hydro_parameters.o
@@ -91,7 +111,8 @@ load_balance.o: amr_commons.o amr_parameters.o cache.o cache_commons.o cr_parame
 marshal.o: amr_commons.o amr_parameters.o cache_commons.o cr_parameters.o hydro_parameters.o rt_parameters.o
 mdl.o: amr_commons.o amr_parameters.o clfind_commons.o mdl_commons.o
 mf_godunov_utils.o: amr_commons.o amr_parameters.o hydro_parameters.o
-monodisperse_growth.o: amr_commons.o amr_parameters.o hydro_parameters.o mdl.o mdl_commons.o ramses_commons.o
+mf_growth_utils.o: amr_commons.o
+monodisperse_growth.o: amr_parameters.o boundaries.o cache.o cache_commons.o hydro_flag.o hydro_parameters.o mdl.o mdl_commons.o mf_growth_utils.o nbors_utils.o ramses_commons.o
 move_fine.o: amr_commons.o amr_parameters.o boundaries.o cache.o cache_commons.o cr_parameters.o hydro_parameters.o mdl.o mdl_commons.o nbors_utils.o pm_commons.o pm_parameters.o ramses_commons.o rho_fine.o rngstream.o rt_parameters.o
 movie.o: amr_commons.o amr_parameters.o hilbert.o hydro_parameters.o mdl.o mdl_commons.o output_amr.o pm_commons.o ramses_commons.o rt_parameters.o
 multifluid_drag.o: amr_commons.o amr_parameters.o hydro_parameters.o mdl.o mdl_commons.o ramses_commons.o
@@ -163,6 +184,12 @@ upload.o: amr_commons.o amr_parameters.o cache.o cache_commons.o hydro_parameter
 vecpotentialinit.o: amr_commons.o amr_parameters.o constants.o
 write_gitinfo.o: amr_parameters.o
 write_screen.o: amr_commons.o amr_parameters.o color_module.o hydro_parameters.o
+
+ifeq ($(COALA),1)
+amr_step.o: coala_growth.o
+coala_growth.o: amr_parameters.o coala_commons.o coala_interface.o constants.o hydro_parameters.o mdl.o mdl_commons.o mf_growth_utils.o ramses_commons.o
+task_manager.o: coala_growth.o
+endif
 
 ifeq ($(COMPILER),METAL)
 adaptive_loop.o: metal_runner.o

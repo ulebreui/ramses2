@@ -237,6 +237,14 @@ module amr_commons
      logical::mf_stepinski=.false.          ! Stepinski (monodisperse) growth of the size scalar
      real(kind=8)::mf_vturb=2.0d4           ! Turbulent velocity for the grain relative velocity [cm/s]
      real(kind=8)::mf_v_frag=1.5d3          ! Fragmentation velocity [cm/s]
+     integer::mf_vturb_model=0              ! v_turb: 0 constant mf_vturb, 1 local dispersion sigma
+     integer::mf_tL_model=0                 ! t_L: 0 c_s/|g| (RAMSES_ISM), 1 dx/v_turb
+     logical::mf_dust_growth=.false.        ! COALA polydisperse growth (coagulation) of the dust fluids (COALA=1)
+     logical::mf_turb_grow=.false.          ! COALA: turbulent relative velocity (mf_vturb_fun, mf_tL_model)
+     logical::mf_brow_grow=.false.          ! COALA: Brownian relative velocity
+     logical::mf_drift_grow=.false.         ! COALA: relative velocity between the dust fluids
+     real(kind=8)::mf_size_min=5.0d-7       ! Smallest grain size, edge of the first bin [cm] (MRN, COALA)
+     real(kind=8)::mf_size_max=2.5d-5       ! Largest grain size, edge of the last bin [cm] (MRN, COALA)
      ! Dusty wave and advection tests (RAMSES_ISM names)
      integer::dir_dustywave=1              ! Direction: 1 x, 2 y, 3 z
      real(kind=8)::k_dustywave=1.0d0       ! Reduced wave vector
@@ -244,6 +252,7 @@ module amr_commons
      real(kind=8)::cs0_dustywave=1.0d0     ! Gas sound speed
      real(kind=8)::rho0_dustywave=1.0d0    ! Background gas density
      real(kind=8)::drho_dustywave=1.0d-2   ! Density perturbation amplitude
+     real(kind=8)::vshear_dustywave=0.0d0  ! ADVECT_MF: transverse velocity amplitude (gas and dust)
 #endif
      real(kind=8),dimension(1:3)::constant_gravity
      integer::inener,ientropy,imetal,iturb,ichem,iecr

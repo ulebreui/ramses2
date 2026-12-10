@@ -25,7 +25,7 @@ recursive subroutine r_monodisperse_growth_fine(pst,ilevel,input_size)
      call r_monodisperse_growth_fine(pst%pLower,ilevel,input_size)
      call mdl_get_reply(pst%s%mdl,rID,0)
   else
-     call monodisperse_growth_fine(pst%s%r,pst%s%g,pst%s%m,ilevel)
+     call monodisperse_growth_fine(pst%s,ilevel)
   endif
 
 end subroutine r_monodisperse_growth_fine
@@ -33,14 +33,18 @@ end subroutine r_monodisperse_growth_fine
 !###########################################################
 !###########################################################
 !###########################################################
-subroutine monodisperse_growth_fine(r,g,m,ilevel)
-  use amr_parameters, only: ndim, twotondim
+subroutine monodisperse_growth_fine(s,ilevel)
+  use amr_parameters, only: ndim, twondim, twotondim
   use hydro_parameters, only: nener, nfluid, irhomf
-  use amr_commons, only: run_t, global_t, mesh_t
+  use ramses_commons, only: ramses_t
+  use hydro_flag_module, only: pack_fetch_hydro, unpack_fetch_hydro
+  use cache_commons
+  use cache
+  use nbors_utils
+  use boundaries, only: init_bound_refine
+  use mf_growth_utils, only: mf_vturb_fun, mf_vfrag_fun
   implicit none
-  type(run_t)::r
-  type(global_t)::g
-  type(mesh_t)::m
+  type(ramses_t)::s
   integer::ilevel
   !---------------------------------------------------------
   ! Stepinski growth (RAMSES_ISM mf_stepinski_fine), explicit, on uold:
@@ -60,12 +64,32 @@ subroutine monodisperse_growth_fine(r,g,m,ilevel)
   real(kind=8)::dteff,pi,rhog,rhod,cs,eint,emag,ekin,pres,gmod,tL
   real(kind=8)::vturb,vfrag,sgr,dgr,ts,dv,vrel,tgrow,sfrag
 
+  ! Neighbour fetch for the local dispersion 
+  integer,dimension(1:3,1:8),save::iii=reshape(&
+       & (/0,0,0,1,0,0,0,1,0,1,1,0,0,0,1,1,0,1,0,1,1,1,1,1/),(/3,8/))
+  integer,dimension(1:3,1:6),save::shift=reshape(&
+       & (/-1,0,0,1,0,0,0,-1,0,0,1,0,0,0,-1,0,0,1/),(/3,6/))
+  integer::i_nbor,igridp,icellp
+  integer,dimension(1:twondim)::igridn,icelln
+  integer(kind=8),dimension(0:ndim)::hash_key,hash_nbor
+  type(msg_realdp)::dummy_realdp
+  real(kind=8)::dx,rhon,msum,e2sum,sigma
+  real(kind=8),dimension(1:3)::psum
+
+  associate(r=>s%r,g=>s%g,m=>s%m,mdl=>s%mdl)
   if(m%noct(ilevel)==0)return
 
   call units(r,g,scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
   pi=acos(-1.0d0)
   dteff=g%dtnew(ilevel)
 
+  dx=r%boxlen/2**ilevel
+  if(r%mf_vturb_model==1)then
+     hash_key(0)=ilevel+1
+     call open_cache(mdl, m, pack_size=storage_size(dummy_realdp)/32, &
+          pack=pack_fetch_hydro, unpack=unpack_fetch_hydro, &
+          bound=init_bound_refine)
+  endif
   do igrid=m%head(ilevel),m%tail(ilevel)
      do ind=1,twotondim
 
@@ -87,24 +111,71 @@ subroutine monodisperse_growth_fine(r,g,m,ilevel)
         cs=sqrt(max(r%gamma*(r%gamma-1.0d0)*eint/rhog,r%smallc**2))
         pres=rhog*cs**2/r%gamma
 
-        ! Eddy time from the gravitational acceleration
-        gmod=0.0d0
-#ifdef GRAV
-        do idim=1,ndim
-           gmod=gmod+m%f(ind,idim,igrid)**2
-        end do
-#else
-        do idim=1,ndim
-           gmod=gmod+r%constant_gravity(idim)**2
-        end do
-#endif
-        gmod=sqrt(gmod)
-        if(gmod<=0.0d0)cycle
-        tL=cs/gmod
+        ! Local mass-weighted velocity dispersion over the cell and its
+        ! 2*ndim neighbours (a missing neighbour is replaced by its father cell)
+        sigma=0.0d0
+        if(r%mf_vturb_model==1)then
+           msum=rhog
+           psum(1:3)=m%uold(ind,2:4,igrid)
+           e2sum=(m%uold(ind,2,igrid)**2+m%uold(ind,3,igrid)**2+m%uold(ind,4,igrid)**2)/rhog
+           hash_key(1:ndim)=2*m%grid(igrid)%ckey(1:ndim)+iii(1:ndim,ind)
+           do i_nbor=1,twondim
+              hash_nbor(0)=hash_key(0)
+              do idim=1,ndim
+                 hash_nbor(idim)=hash_key(idim)+shift(idim,i_nbor)
+                 if(r%periodic(idim))then
+                    if(hash_nbor(idim)< m%box_ckey_min(idim,ilevel+1))hash_nbor(idim)=m%box_ckey_max(idim,ilevel+1)-1
+                    if(hash_nbor(idim)>=m%box_ckey_max(idim,ilevel+1))hash_nbor(idim)=m%box_ckey_min(idim,ilevel+1)
+                 endif
+              enddo
+              call get_parent_cell(s,hash_nbor,igridp,icellp,flush_cache=.false.,fetch_cache=.true.)
+              if(igridp==0)then
+                 hash_nbor(0)=hash_nbor(0)-1
+                 hash_nbor(1:ndim)=hash_nbor(1:ndim)/2
+                 call get_parent_cell(s,hash_nbor,igridp,icellp,flush_cache=.false.,fetch_cache=.true.)
+              endif
+              igridn(i_nbor)=igridp
+              icelln(i_nbor)=icellp
+              call lock_cache(m,igridn(i_nbor))
+           end do
+           do i_nbor=1,twondim
+              rhon=max(dble(m%uold(icelln(i_nbor),1,igridn(i_nbor))),r%smallr)
+              msum=msum+rhon
+              psum(1:3)=psum(1:3)+m%uold(icelln(i_nbor),2:4,igridn(i_nbor))
+              e2sum=e2sum+(m%uold(icelln(i_nbor),2,igridn(i_nbor))**2 &
+                   &      +m%uold(icelln(i_nbor),3,igridn(i_nbor))**2 &
+                   &      +m%uold(icelln(i_nbor),4,igridn(i_nbor))**2)/rhon
+           end do
+           do i_nbor=1,twondim
+              call unlock_cache(m,igridn(i_nbor))
+           end do
+           ! sigma^2 = sum rho v^2/sum rho - |vbar|^2,  vbar = sum p/sum rho
+           sigma=sqrt(max(e2sum/msum-(psum(1)**2+psum(2)**2+psum(3)**2)/msum**2,0.0d0))
+        endif
 
         ! Turbulent and fragmentation velocities (code units)
-        vturb=mf_vturb_fun(r,rhog,pres,scale_v)
+        vturb=mf_vturb_fun(r,rhog,pres,scale_v,sigma)
         vfrag=mf_vfrag_fun(r,rhog,pres,scale_v)
+        if(vturb<=0.0d0)cycle
+
+        ! Eddy time: 0 from the gravitational acceleration, 1 grid-scale eddy
+        if(r%mf_tL_model==1)then
+           tL=dx/vturb
+        else
+           gmod=0.0d0
+#ifdef GRAV
+           do idim=1,ndim
+              gmod=gmod+m%f(ind,idim,igrid)**2
+           end do
+#else
+           do idim=1,ndim
+              gmod=gmod+r%constant_gravity(idim)**2
+           end do
+#endif
+           gmod=sqrt(gmod)
+           if(gmod<=0.0d0)cycle
+           tL=cs/gmod
+        endif
 
         do ifluid=1,nfluid
            if(r%ismf(ifluid)<=0)cycle
@@ -137,39 +208,10 @@ subroutine monodisperse_growth_fine(r,g,m,ilevel)
      end do
   end do
 
+
+  if(r%mf_vturb_model==1)call close_cache(mdl)
+
+  end associate
 end subroutine monodisperse_growth_fine
-!###########################################################
-!###########################################################
-!###########################################################
-!###########################################################
-function mf_vturb_fun(r,rho,pres,scale_v) result(vturb)
-  use amr_commons, only: run_t
-  implicit none
-  type(run_t)::r
-  real(kind=8)::rho,pres,scale_v,vturb
-  !---------------------------------------------------------
-  ! Turbulent velocity used for the grain relative velocity
-  ! [code units], as a function of the gas density and pressure.
-  ! For now: constant mf_vturb [cm/s].
-  !---------------------------------------------------------
-  vturb=r%mf_vturb/scale_v
-
-end function mf_vturb_fun
-!###########################################################
-!###########################################################
-!###########################################################
-!###########################################################
-function mf_vfrag_fun(r,rho,pres,scale_v) result(vfrag)
-  use amr_commons, only: run_t
-  implicit none
-  type(run_t)::r
-  real(kind=8)::rho,pres,scale_v,vfrag
-  !---------------------------------------------------------
-  ! Fragmentation velocity [code units], as a function of the
-  ! gas density and pressure. For now: constant mf_v_frag [cm/s].
-  !---------------------------------------------------------
-  vfrag=r%mf_v_frag/scale_v
-
-end function mf_vfrag_fun
 #endif
 end module monodisperse_growth_module
