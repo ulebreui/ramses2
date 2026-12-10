@@ -1,4 +1,28 @@
 module clump_merger_module
+  use amr_parameters, only: virial_ndim=>ndim
+  private :: virial_ndim
+
+  ! Peak cache message: gas rest frame in, clump diagnostics out.
+  type, private :: msg_core_clump
+     real(kind=8) :: mass4=0d0,kin=0d0,therm=0d0,mag=0d0,grav=0d0,rad=0d0
+     real(kind=8) :: idot=0d0,volume_balance=0d0
+     logical :: candidate=.true.
+     real(kind=8) :: pos(virial_ndim)=0d0,com(virial_ndim)=0d0,vel(virial_ndim)=0d0
+     real(kind=8) :: inertia(virial_ndim,virial_ndim)=0d0,idot_tensor(virial_ndim,virial_ndim)=0d0
+  end type msg_core_clump
+
+  ! Gas mass, centre of mass, velocity, dI/dt and inertia tensors of each peak
+  real(kind=8),allocatable,private,dimension(:)::gas_mass,gas_idot
+  real(kind=8),allocatable,private,dimension(:,:)::gas_com,gas_vel
+  real(kind=8),allocatable,private,dimension(:,:,:)::gas_inertia,gas_idot_tensor
+
+  logical, allocatable, private :: gas_candidate(:)
+  real(kind=8), allocatable, private :: gas_virial_volume(:)
+  private :: pack_fetch_core_peak, unpack_fetch_core_peak
+  private :: init_flush_core_mass, pack_flush_core_mass, unpack_flush_core_mass
+  private :: pack_fetch_core_com, unpack_fetch_core_com
+  private :: init_flush_core_virial, pack_flush_core_virial, unpack_flush_core_virial
+
 contains
 !################################################################
 !################################################################
@@ -2679,4 +2703,589 @@ end subroutine particle_halo_id
 !##############################################################################
 !##############################################################################
 !##############################################################################
+subroutine clump_cell_position(r,m,igrid,ind,dx_loc,xpeak,xcell)
+  use amr_parameters, only: ndim
+  use amr_commons, only: run_t, mesh_t
+  implicit none
+  type(run_t)::r
+  type(mesh_t)::m
+  integer::igrid,ind,nstride,idim
+  real(kind=8)::dx_loc
+  real(kind=8),dimension(1:ndim)::xpeak,xcell
+  ! Cell centre, in the periodic image closest to the peak
+  do idim=1,ndim
+     nstride=2**(idim-1)
+     xcell(idim)=(2*m%grid(igrid)%ckey(idim)+MOD((ind-1)/nstride,2)+0.5d0)*dx_loc-m%skip(idim)
+     if(r%periodic(idim))then
+        if(xcell(idim)-xpeak(idim)> r%box_size(idim)*0.5)xcell(idim)=xcell(idim)-r%box_size(idim)
+        if(xcell(idim)-xpeak(idim)<-r%box_size(idim)*0.5)xcell(idim)=xcell(idim)+r%box_size(idim)
+     endif
+  end do
+end subroutine clump_cell_position
+
+function clump_thermal_pressure(r,density,thermal_energy) result(pressure)
+  use amr_commons, only: run_t
+  implicit none
+  type(run_t), intent(in) :: r
+  real(kind=8), intent(in) :: density,thermal_energy
+  real(kind=8) :: pressure
+
+  pressure=max((r%gamma-1d0)*thermal_energy,density*r%smallc**2/r%gamma)
+end function clump_thermal_pressure
+
+subroutine compute_core_clump_criteria(s,rtype,candidate_mask,check_contraction, &
+     gas_centres,virial_volume,include_radiation_support,include_magnetic_support, &
+     contract_all_axes,check_virial,mode)
+  use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+  use amr_parameters, only: ndim
+  use hydro_parameters, only: nener
+  use ramses_commons, only: ramses_t
+  use cache_commons, only: msg_prop_clump
+  use cache
+#ifdef DO_RT
+  use rt_parameters, only: nrtgrp
+  use constants, only: eV2erg, c_cgs
+#endif
+  implicit none
+  type(ramses_t)::s
+  integer, intent(in) :: rtype
+  ! mode selects the diagnostics. candidate_mask selects which clumps to evaluate.
+  ! On return, the mask also excludes patches with zero gas mass.
+  ! check_virial enables the core virial diagnostics or the requested volume balance.
+  logical, optional, intent(inout) :: candidate_mask(:)
+  character(len=*), intent(in) :: mode
+  logical, intent(in) :: check_virial
+  logical, optional, intent(in) :: check_contraction,contract_all_axes
+  logical, optional, intent(in) :: include_radiation_support,include_magnetic_support
+  real(kind=8), optional, intent(out) :: gas_centres(:,:),virial_volume(:)
+  type(msg_prop_clump)::dummy_prop_clump
+  type(msg_core_clump)::dummy_core_clump
+  integer(kind=8)::global_peak_id
+  integer::itest,ipeak,peak_nr,ilevel,igrid,ind,idim,jdim,iaxis
+  real(kind=8)::dx_loc,dx_min,vol,d,etot,ekin,emag,erad,pres,support
+  real(kind=8),dimension(1:ndim)::xcell,vel,vrel,rrel,xpeak
+  real(kind=8),dimension(1:3)::axis_rate
+  real(kind=8),dimension(1:3,1:3)::inertia_mat,idot_mat,eigvec
+  logical::all_axes_contracting
+  logical :: core_diagnostics,compute_volume,compute_idot,check_all_axes,compute_virial_balance
+#ifdef DO_RT
+  logical :: radiation_in_ratio
+#endif
+#ifdef MHD
+  logical :: magnetic_in_ratio
+#endif
+  real(kind=8) :: gravity_term,radiation_term
+#ifdef DO_RT
+  integer::ig,iN
+  real(kind=8),dimension(1:ndim)::frad
+  real(kind=8)::scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2
+  real(kind=8)::scale_Np,scale_Fp,scale_kappa,c_code,kappa,Np2Ep_flux
+#endif
+#ifdef MHD
+  real(kind=8)::bx,by,bz
+#endif
+
+#ifdef HYDRO
+  associate(r=>s%r,g=>s%g,m=>s%m,c=>s%c,mdl=>s%mdl)
+
+  if(rtype.ne.4)return
+
+  if(mode/='core'.and.mode/='sink')error stop 'Expected core or sink clump criteria mode'
+  core_diagnostics=mode=='core'
+  compute_virial_balance=check_virial.and.present(virial_volume)
+  compute_volume=(check_virial.and.core_diagnostics).or.compute_virial_balance
+  compute_idot=core_diagnostics
+  if(present(check_contraction))compute_idot=compute_idot.or.check_contraction
+  if(present(virial_volume).and..not.compute_virial_balance)virial_volume=0d0
+  if(.not.(compute_volume.or.compute_idot))return
+  check_all_axes=.false.
+  if(present(contract_all_axes))check_all_axes=contract_all_axes
+#ifdef DO_RT
+  radiation_in_ratio=.true.
+  if(present(include_radiation_support))radiation_in_ratio=include_radiation_support
+#endif
+#ifdef MHD
+  magnetic_in_ratio=.true.
+  if(present(include_magnetic_support))magnetic_in_ratio=include_magnetic_support
+#endif
+
+  if(present(candidate_mask))then
+     allocate(gas_candidate(c%npeak_max),source=.false.)
+     gas_candidate(1:c%npeak)=candidate_mask
+  endif
+  if(compute_virial_balance)allocate(gas_virial_volume(c%npeak_max),source=0d0)
+  if(compute_idot)then
+     if(.not.allocated(c%contracting))allocate(c%contracting(c%npeak_max))
+     c%contracting=.false.
+  endif
+  allocate(gas_mass(c%npeak_max),gas_idot(c%npeak_max))
+  allocate(gas_com(c%npeak_max,ndim),gas_vel(c%npeak_max,ndim))
+  if(core_diagnostics)then
+     allocate(gas_inertia(c%npeak_max,ndim,ndim),gas_idot_tensor(c%npeak_max,ndim,ndim))
+     gas_inertia=0d0
+     gas_idot_tensor=0d0
+  endif
+
+  !-----------------------------------------------------------------
+  ! Gas mass, centre of mass and velocity of each peak patch, with
+  ! the peak position fetched for the periodic image
+  !-----------------------------------------------------------------
+  gas_mass=0d0; gas_com=0d0; gas_vel=0d0
+  call open_cache_clump(mdl, c, storage_size(dummy_prop_clump)/32, &
+       pack=pack_fetch_core_peak, unpack=unpack_fetch_core_peak, &
+       init=init_flush_core_mass, flush=pack_flush_core_mass, combine=unpack_flush_core_mass)
+  do itest=1,c%ntest
+     ilevel=c%level(itest); igrid=c%grid(itest); ind=c%cell(itest)
+     global_peak_id=m%flag2(ind,igrid)
+     if(global_peak_id==0)cycle
+     call get_peak(s,global_peak_id,peak_nr,flush_cache=.true.,fetch_cache=.true.)
+     if(allocated(gas_candidate))then
+        if(.not.gas_candidate(peak_nr))cycle
+     endif
+     dx_loc=r%boxlen/2d0**ilevel
+     vol=dx_loc**ndim
+     xpeak(1:ndim)=c%peak_pos(peak_nr,1:ndim)
+     call clump_cell_position(r,m,igrid,ind,dx_loc,xpeak,xcell)
+     d=max(real(m%uold(ind,1,igrid),kind=8),r%smallr)
+     vel(1:ndim)=m%uold(ind,2:ndim+1,igrid)/d
+     gas_mass(peak_nr)=gas_mass(peak_nr)+d*vol
+     gas_com(peak_nr,1:ndim)=gas_com(peak_nr,1:ndim)+d*vol*xcell(1:ndim)
+     gas_vel(peak_nr,1:ndim)=gas_vel(peak_nr,1:ndim)+d*vol*vel(1:ndim)
+  end do
+  call close_cache(mdl)
+
+  do ipeak=1,c%npeak
+     if(gas_mass(ipeak)>0d0)then
+        gas_com(ipeak,1:ndim)=gas_com(ipeak,1:ndim)/gas_mass(ipeak)
+        gas_vel(ipeak,1:ndim)=gas_vel(ipeak,1:ndim)/gas_mass(ipeak)
+     endif
+  end do
+
+  if(present(candidate_mask))then
+     gas_candidate(1:c%npeak)=gas_candidate(1:c%npeak).and.gas_mass(1:c%npeak)>0d0
+     candidate_mask=gas_candidate(1:c%npeak)
+  endif
+  if(present(gas_centres))gas_centres=gas_com(1:c%npeak,1:ndim)
+
+  !-----------------------------------------------------------------
+  ! Virial terms, dI/dt and inertia tensors about the centre of mass,
+  ! with the peak position and centre of mass fetched
+  !-----------------------------------------------------------------
+  if(core_diagnostics)then
+     c%clump_mass4=0d0; c%kinetic_support=0d0; c%thermal_support=0d0
+     c%magnetic_support=0d0; c%grav_term=0d0; c%rad_term=0d0
+     c%virial_ratio=huge(0d0); c%bound=.false.
+  endif
+  gas_idot=0d0
+  dx_min=r%boxlen/2d0**r%nlevelmax
+#ifdef DO_RT
+  if(compute_volume.and.r%rt)then
+     call units(r,g,scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
+     call rt_units(r,g,scale_Np,scale_Fp)
+     scale_kappa=(scale_d*scale_l)**(-1d0)
+     c_code=c_cgs/scale_v
+  endif
+#endif
+
+  call open_cache_clump(mdl, c, storage_size(dummy_core_clump)/32, &
+       pack=pack_fetch_core_com, unpack=unpack_fetch_core_com, &
+       init=init_flush_core_virial, flush=pack_flush_core_virial, combine=unpack_flush_core_virial)
+  do itest=1,c%ntest
+     ilevel=c%level(itest); igrid=c%grid(itest); ind=c%cell(itest)
+     global_peak_id=m%flag2(ind,igrid)
+     if(global_peak_id==0)cycle
+     call get_peak(s,global_peak_id,peak_nr,flush_cache=.true.,fetch_cache=.true.)
+     if(allocated(gas_candidate))then
+        if(.not.gas_candidate(peak_nr))cycle
+     endif
+     dx_loc=r%boxlen/2d0**ilevel
+     vol=dx_loc**ndim
+     xpeak(1:ndim)=c%peak_pos(peak_nr,1:ndim)
+     call clump_cell_position(r,m,igrid,ind,dx_loc,xpeak,xcell)
+     d=max(real(m%uold(ind,1,igrid),kind=8),r%smallr)
+     vel(1:ndim)=m%uold(ind,2:ndim+1,igrid)/d
+     rrel(1:ndim)=xcell(1:ndim)-gas_com(peak_nr,1:ndim)
+     vrel(1:ndim)=vel(1:ndim)-gas_vel(peak_nr,1:ndim)
+     if(compute_idot)gas_idot(peak_nr)=gas_idot(peak_nr)+2d0*dot_product(rrel,vrel)*vol*d
+
+     if(core_diagnostics)then
+        if(sum((xcell-xpeak)**2)<=(4d0*dx_min)**2)then
+           c%clump_mass4(peak_nr)=c%clump_mass4(peak_nr)+d*vol
+        endif
+        do idim=1,ndim
+           do jdim=1,ndim
+              gas_inertia(peak_nr,idim,jdim)=gas_inertia(peak_nr,idim,jdim) &
+                   +rrel(idim)*rrel(jdim)*vol*d
+              gas_idot_tensor(peak_nr,idim,jdim)=gas_idot_tensor(peak_nr,idim,jdim) &
+                   +(vrel(jdim)*rrel(idim)+vrel(idim)*rrel(jdim))*vol*d
+           end do
+        end do
+     endif
+
+     if(compute_volume)then
+        etot=m%uold(ind,5,igrid)
+        ekin=0.5d0*d*sum(vel**2)
+        emag=0d0
+#ifdef MHD
+        bx=0.5d0*(m%bold(ind,1,igrid)+m%bold(ind,4,igrid))
+        by=0.5d0*(m%bold(ind,2,igrid)+m%bold(ind,5,igrid))
+        bz=0.5d0*(m%bold(ind,3,igrid)+m%bold(ind,6,igrid))
+        emag=0.5d0*(bx*bx+by*by+bz*bz)
+#endif
+        erad=sum(m%uold(ind,6:5+nener,igrid))
+        gravity_term=0d0
+#ifdef GRAV
+        gravity_term=dot_product(m%f(ind,1:ndim,igrid),rrel)*vol*d
+#endif
+        radiation_term=0d0
+#ifdef DO_RT
+        if(r%rt)then
+           frad=0d0
+           do ig=1,nrtgrp
+              iN=1+(ig-1)*(ndim+1)
+              Np2Ep_flux=(scale_Fp*r%group_egy(ig)*eV2erg)/(scale_d*scale_v**3)
+              kappa=r%kappaSc(ig)/scale_kappa
+              frad(1:ndim)=frad(1:ndim)+m%rtuold(ind,iN+1:iN+ndim,igrid)*Np2Ep_flux*kappa/c_code
+           end do
+           radiation_term=sum(frad(1:ndim)*rrel(1:ndim))*vol*d
+        endif
+#endif
+        if(core_diagnostics)then
+           pres=(etot-ekin-emag-erad)*(r%gamma-1d0)+erad/3d0
+           c%kinetic_support(peak_nr)=c%kinetic_support(peak_nr)+sum(vrel**2)*vol*d
+           c%thermal_support(peak_nr)=c%thermal_support(peak_nr)+3d0*vol*pres
+           c%magnetic_support(peak_nr)=c%magnetic_support(peak_nr)+3d0*vol*emag
+           c%grav_term(peak_nr)=c%grav_term(peak_nr)+gravity_term
+           c%rad_term(peak_nr)=c%rad_term(peak_nr)+radiation_term
+        endif
+        if(compute_virial_balance)then
+           ! The Maxwell-stress trace contributes B**2/2 to the virial volume sum.
+           pres=clump_thermal_pressure(r,d,etot-ekin-emag-erad)
+           gas_virial_volume(peak_nr)=gas_virial_volume(peak_nr) &
+                +vol*(d*sum(vrel**2)+3d0*pres+emag)+gravity_term+radiation_term
+        endif
+     endif
+  end do
+  call close_cache(mdl)
+
+  !-----------------------------------------------------------------
+  ! Virial ratio, bound and contracting flags of each local peak
+  !-----------------------------------------------------------------
+  do ipeak=1,c%npeak
+     if(allocated(gas_candidate))then
+        if(.not.gas_candidate(ipeak))cycle
+     endif
+     if(.not.core_diagnostics)then
+        if(compute_idot)then
+           if(ieee_is_finite(gas_idot(ipeak)))c%contracting(ipeak)=gas_idot(ipeak)<0d0
+        endif
+        cycle
+     endif
+     support=c%kinetic_support(ipeak)+c%thermal_support(ipeak)
+#ifdef DO_RT
+     if(radiation_in_ratio)support=support+c%rad_term(ipeak)
+#endif
+#ifdef MHD
+     if(magnetic_in_ratio)support=support+c%magnetic_support(ipeak)
+#endif
+     if(c%grav_term(ipeak)<0d0)then
+        c%virial_ratio(ipeak)=support/abs(c%grav_term(ipeak))
+        ! Bound if kinetic and thermal terms are each below abs(W)
+        c%bound(ipeak)=c%kinetic_support(ipeak)<abs(c%grav_term(ipeak)).and. &
+             c%thermal_support(ipeak)<abs(c%grav_term(ipeak))
+     endif
+     if(check_all_axes)then
+        inertia_mat=0d0; idot_mat=0d0; axis_rate=0d0
+        inertia_mat(1:ndim,1:ndim)=gas_inertia(ipeak,1:ndim,1:ndim)
+        idot_mat(1:ndim,1:ndim)=gas_idot_tensor(ipeak,1:ndim,1:ndim)
+        call jacobi_sym3(inertia_mat,eigvec)
+        do iaxis=1,ndim
+           do idim=1,ndim
+              do jdim=1,ndim
+                 axis_rate(iaxis)=axis_rate(iaxis) &
+                      +idot_mat(idim,jdim)*eigvec(idim,iaxis)*eigvec(jdim,iaxis)
+              end do
+           end do
+        end do
+        all_axes_contracting=c%n_cells(ipeak)>1
+        do iaxis=1,ndim
+           all_axes_contracting=all_axes_contracting.and.axis_rate(iaxis)<0d0
+        end do
+        c%contracting(ipeak)=all_axes_contracting
+     else
+        c%contracting(ipeak)=gas_idot(ipeak)<0d0
+     endif
+  end do
+
+  if(compute_virial_balance)virial_volume=gas_virial_volume(1:c%npeak)
+  if(allocated(gas_virial_volume))deallocate(gas_virial_volume)
+  if(allocated(gas_candidate))deallocate(gas_candidate)
+  if(allocated(gas_inertia))deallocate(gas_inertia,gas_idot_tensor)
+  deallocate(gas_mass,gas_idot,gas_com,gas_vel)
+
+  end associate
+#endif
+
+contains
+  subroutine jacobi_sym3(a,v)
+    implicit none
+    real(kind=8),dimension(1:3,1:3)::a,v
+    integer::iter,pidx,qidx,j
+    real(kind=8)::app,aqq,apq,tau,t,c,s,tmp,offmax
+
+    v=0d0
+    do j=1,3
+       v(j,j)=1d0
+    end do
+    do iter=1,50
+       pidx=1; qidx=2; offmax=abs(a(1,2))
+       if(abs(a(1,3))>offmax)then
+          pidx=1; qidx=3; offmax=abs(a(1,3))
+       endif
+       if(abs(a(2,3))>offmax)then
+          pidx=2; qidx=3; offmax=abs(a(2,3))
+       endif
+       if(offmax==0d0)exit
+       app=a(pidx,pidx); aqq=a(qidx,qidx); apq=a(pidx,qidx)
+       tau=(aqq-app)/(2d0*apq)
+       if(tau>=0d0)then
+          t=1d0/(tau+sqrt(1d0+tau*tau))
+       else
+          t=-1d0/(-tau+sqrt(1d0+tau*tau))
+       endif
+       c=1d0/sqrt(1d0+t*t); s=t*c
+       do j=1,3
+          if(j/=pidx.and.j/=qidx)then
+             tmp=a(j,pidx)
+             a(j,pidx)=c*tmp-s*a(j,qidx)
+             a(pidx,j)=a(j,pidx)
+             a(j,qidx)=s*tmp+c*a(j,qidx)
+             a(qidx,j)=a(j,qidx)
+          endif
+       end do
+       a(pidx,pidx)=c*c*app-2d0*s*c*apq+s*s*aqq
+       a(qidx,qidx)=s*s*app+2d0*s*c*apq+c*c*aqq
+       a(pidx,qidx)=0d0; a(qidx,pidx)=0d0
+       do j=1,3
+          tmp=v(j,pidx)
+          v(j,pidx)=c*tmp-s*v(j,qidx)
+          v(j,qidx)=s*tmp+c*v(j,qidx)
+       end do
+    end do
+  end subroutine jacobi_sym3
+
+end subroutine compute_core_clump_criteria
+!###########################################################
+!###########################################################
+!###########################################################
+!###########################################################
+subroutine pack_fetch_core_peak(c,local_peak_id,msg_size,msg_array)
+  use clfind_commons, only: clump_t
+  use cache_commons, only: msg_prop_clump
+  implicit none
+  type(clump_t) :: c
+  integer :: local_peak_id,msg_size
+  integer, optional :: msg_array(1:msg_size)
+  type(msg_prop_clump) :: msg
+
+  msg%pos=c%peak_pos(local_peak_id,:)
+  msg%ind=1
+  if(allocated(gas_candidate))msg%ind=merge(1,0,gas_candidate(local_peak_id))
+  msg_array=transfer(msg,msg_array)
+end subroutine pack_fetch_core_peak
+
+subroutine unpack_fetch_core_peak(c,local_peak_id,msg_size,msg_array)
+  use clfind_commons, only: clump_t
+  use cache_commons, only: msg_prop_clump
+  implicit none
+  type(clump_t) :: c
+  integer :: local_peak_id,msg_size
+  integer, optional :: msg_array(1:msg_size)
+  type(msg_prop_clump) :: msg
+
+  msg=transfer(msg_array,msg)
+  c%peak_pos(local_peak_id,:)=msg%pos
+  if(allocated(gas_candidate))gas_candidate(local_peak_id)=msg%ind/=0
+end subroutine unpack_fetch_core_peak
+
+subroutine init_flush_core_mass(c,local_peak_id)
+  use clfind_commons, only: clump_t
+  type(clump_t)::c
+  integer::local_peak_id
+
+  gas_mass(local_peak_id)=0d0
+  gas_com(local_peak_id,1:virial_ndim)=0d0
+  gas_vel(local_peak_id,1:virial_ndim)=0d0
+
+end subroutine init_flush_core_mass
+!###########################################################
+!###########################################################
+!###########################################################
+!###########################################################
+subroutine pack_flush_core_mass(c,local_peak_id,msg_size,msg_array)
+  use clfind_commons, only: clump_t
+  use cache_commons, only: msg_prop_clump
+  type(clump_t)::c
+  integer::local_peak_id
+  integer::msg_size
+  integer,dimension(1:msg_size),optional::msg_array
+
+  type(msg_prop_clump)::msg
+
+  msg%mass=gas_mass(local_peak_id)
+  msg%pos(1:virial_ndim)=gas_com(local_peak_id,1:virial_ndim)
+  msg%vel(1:virial_ndim)=gas_vel(local_peak_id,1:virial_ndim)
+
+  msg_array=transfer(msg,msg_array)
+
+end subroutine pack_flush_core_mass
+!###########################################################
+!###########################################################
+!###########################################################
+!###########################################################
+subroutine unpack_flush_core_mass(c,local_peak_id,msg_size,msg_array)
+  use clfind_commons, only: clump_t
+  use cache_commons, only: msg_prop_clump
+  type(clump_t)::c
+  integer::local_peak_id
+  integer::msg_size
+  integer,dimension(1:msg_size),optional::msg_array
+
+  type(msg_prop_clump)::msg
+
+  msg=transfer(msg_array,msg)
+
+  gas_mass(local_peak_id)=gas_mass(local_peak_id)+msg%mass
+  gas_com(local_peak_id,1:virial_ndim)=gas_com(local_peak_id,1:virial_ndim)+msg%pos(1:virial_ndim)
+  gas_vel(local_peak_id,1:virial_ndim)=gas_vel(local_peak_id,1:virial_ndim)+msg%vel(1:virial_ndim)
+
+end subroutine unpack_flush_core_mass
+!###########################################################
+!###########################################################
+!###########################################################
+!###########################################################
+subroutine pack_fetch_core_com(c,local_peak_id,msg_size,msg_array)
+  use clfind_commons, only: clump_t
+  type(clump_t)::c
+  integer::local_peak_id
+  integer::msg_size
+  integer,dimension(1:msg_size),optional::msg_array
+
+  type(msg_core_clump)::msg
+
+  msg%pos(1:virial_ndim)=c%peak_pos(local_peak_id,1:virial_ndim)
+  msg%com(1:virial_ndim)=gas_com(local_peak_id,1:virial_ndim)
+  msg%vel(1:virial_ndim)=gas_vel(local_peak_id,1:virial_ndim)
+  msg%candidate=.true.
+  if(allocated(gas_candidate))msg%candidate=gas_candidate(local_peak_id)
+
+  msg_array=transfer(msg,msg_array)
+
+end subroutine pack_fetch_core_com
+!###########################################################
+!###########################################################
+!###########################################################
+!###########################################################
+subroutine unpack_fetch_core_com(c,local_peak_id,msg_size,msg_array)
+  use clfind_commons, only: clump_t
+  type(clump_t)::c
+  integer::local_peak_id
+  integer::msg_size
+  integer,dimension(1:msg_size),optional::msg_array
+
+  type(msg_core_clump)::msg
+
+  msg=transfer(msg_array,msg)
+
+  c%peak_pos(local_peak_id,1:virial_ndim)=msg%pos(1:virial_ndim)
+  gas_com(local_peak_id,1:virial_ndim)=msg%com(1:virial_ndim)
+  gas_vel(local_peak_id,1:virial_ndim)=msg%vel(1:virial_ndim)
+  if(allocated(gas_candidate))gas_candidate(local_peak_id)=msg%candidate
+
+end subroutine unpack_fetch_core_com
+!###########################################################
+!###########################################################
+!###########################################################
+!###########################################################
+subroutine init_flush_core_virial(c,local_peak_id)
+  use clfind_commons, only: clump_t
+  type(clump_t)::c
+  integer::local_peak_id
+
+  gas_idot(local_peak_id)=0d0
+  if(allocated(gas_virial_volume))gas_virial_volume(local_peak_id)=0d0
+  if(allocated(gas_inertia))then
+     c%clump_mass4(local_peak_id)=0d0
+     c%kinetic_support(local_peak_id)=0d0
+     c%thermal_support(local_peak_id)=0d0
+     c%magnetic_support(local_peak_id)=0d0
+     c%grav_term(local_peak_id)=0d0
+     c%rad_term(local_peak_id)=0d0
+     gas_inertia(local_peak_id,:,:)=0d0
+     gas_idot_tensor(local_peak_id,:,:)=0d0
+  endif
+
+end subroutine init_flush_core_virial
+!###########################################################
+!###########################################################
+!###########################################################
+!###########################################################
+subroutine pack_flush_core_virial(c,local_peak_id,msg_size,msg_array)
+  use clfind_commons, only: clump_t
+  type(clump_t)::c
+  integer::local_peak_id
+  integer::msg_size
+  integer,dimension(1:msg_size),optional::msg_array
+
+  type(msg_core_clump)::msg
+
+  msg%idot=gas_idot(local_peak_id)
+  if(allocated(gas_virial_volume))msg%volume_balance=gas_virial_volume(local_peak_id)
+  if(allocated(gas_inertia))then
+     msg%mass4=c%clump_mass4(local_peak_id)
+     msg%kin=c%kinetic_support(local_peak_id)
+     msg%therm=c%thermal_support(local_peak_id)
+     msg%mag=c%magnetic_support(local_peak_id)
+     msg%grav=c%grav_term(local_peak_id)
+     msg%rad=c%rad_term(local_peak_id)
+     msg%inertia=gas_inertia(local_peak_id,:,:)
+     msg%idot_tensor=gas_idot_tensor(local_peak_id,:,:)
+  endif
+
+  msg_array=transfer(msg,msg_array)
+
+end subroutine pack_flush_core_virial
+!###########################################################
+!###########################################################
+!###########################################################
+!###########################################################
+subroutine unpack_flush_core_virial(c,local_peak_id,msg_size,msg_array)
+  use clfind_commons, only: clump_t
+  type(clump_t)::c
+  integer::local_peak_id
+  integer::msg_size
+  integer,dimension(1:msg_size),optional::msg_array
+
+  type(msg_core_clump)::msg
+
+  msg=transfer(msg_array,msg)
+
+  gas_idot(local_peak_id)=gas_idot(local_peak_id)+msg%idot
+  if(allocated(gas_virial_volume))then
+     gas_virial_volume(local_peak_id)=gas_virial_volume(local_peak_id)+msg%volume_balance
+  endif
+  if(allocated(gas_inertia))then
+     c%clump_mass4(local_peak_id)=c%clump_mass4(local_peak_id)+msg%mass4
+     c%kinetic_support(local_peak_id)=c%kinetic_support(local_peak_id)+msg%kin
+     c%thermal_support(local_peak_id)=c%thermal_support(local_peak_id)+msg%therm
+     c%magnetic_support(local_peak_id)=c%magnetic_support(local_peak_id)+msg%mag
+     c%grav_term(local_peak_id)=c%grav_term(local_peak_id)+msg%grav
+     c%rad_term(local_peak_id)=c%rad_term(local_peak_id)+msg%rad
+     gas_inertia(local_peak_id,:,:)=gas_inertia(local_peak_id,:,:)+msg%inertia
+     gas_idot_tensor(local_peak_id,:,:)=gas_idot_tensor(local_peak_id,:,:)+msg%idot_tensor
+  endif
+
+end subroutine unpack_flush_core_virial
+
+
 end module clump_merger_module

@@ -1,0 +1,112 @@
+Contraction test with two cold, subvirial clumps in the same 64^3 box.
+The left clump contracts and the right clump expands. With contraction enabled,
+only the left clump forms a sink. With contraction disabled, both form sinks.
+
+From a clean build directory, compile with:
+make -C bin NDIM=3 HYDRO=1 GRAV=1 MHD=1 MPI=0 PATCH=../patch/init/sink_contraction
+
+From the RAMSESII root, run the case and control in scratch directories:
+repo=$PWD
+checked=$(mktemp -d)
+control=$(mktemp -d)
+(cd "$checked" && "$repo/bin/ramses3d" "$repo/namelist/sink_contraction.nml" > run.log)
+sed 's/^sink_require_contraction=[.]true[.]$/sink_require_contraction=.false./' "$repo/namelist/sink_contraction.nml" > "$control/input.nml"
+(cd "$control" && "$repo/bin/ramses3d" input.nml > run.log)
+for log in "$checked/run.log" "$control/run.log"; do
+    grep -Fq 'Run completed' "$log" && grep -Eq 'Found +2 +relevant peaks' "$log" || exit 1
+done
+python3 "$repo/utils/py/plot_sink_formation.py" "$checked" "$checked/density.png" --contraction
+python3 "$repo/utils/py/plot_sink_formation.py" "$control" --contraction --expect-both
+
+&RUN_PARAMS
+hydro=.true.
+poisson=.true.
+pic=.true.
+cosmo=.false.
+nrestart=0
+nstepmax=1
+nsubcycle=1
+ncontrol=1
+/
+
+&AMR_PARAMS
+levelmin=6
+levelmax=6
+ngridmax=50000
+ncachemax=1024
+boxlen=1d0
+/
+
+&BOUNDARY_PARAMS
+periodic=3*.true.
+/
+
+&INIT_PARAMS
+! One ambient region, then five nested spheres for each clump.
+! Both density peaks are aligned with cell centres on the 64^3 grid.
+nregion=11
+region_type=11*'square'
+x_center=0.5d0,5*0.2578125d0,5*0.7421875d0
+y_center=0.5d0,10*0.5078125d0
+z_center=0.5d0,10*0.5078125d0
+length_x=2d0,0.36d0,0.28d0,0.18d0,0.08d0,0.014d0,0.36d0,0.28d0,0.18d0,0.08d0,0.014d0
+length_y=2d0,0.36d0,0.28d0,0.18d0,0.08d0,0.014d0,0.36d0,0.28d0,0.18d0,0.08d0,0.014d0
+length_z=2d0,0.36d0,0.28d0,0.18d0,0.08d0,0.014d0,0.36d0,0.28d0,0.18d0,0.08d0,0.014d0
+exp_region=11*2d0
+d_region=1d0,16d0,19d0,23d0,29d0,36d0,16d0,19d0,23d0,29d0,36d0
+p_region=11*0.02d0
+C_ave=0.5d0
+/
+
+&CONTRACTION_IC
+! v = velocity_gradient * (x - clump centre), in code units.
+velocity_gradient=-2d0,2d0
+/
+
+&OUTPUT_PARAMS
+tend=1d0
+foutput=1
+nfile=1
+output_amr=.true.
+output_hydro=.true.
+output_part=.true.
+output_grav=.false.
+/
+
+&UNITS_PARAMS
+units_length=3.085677581d18
+units_density=1d-21
+units_time=1.224057d14
+/
+
+&HYDRO_PARAMS
+gamma=1.666666666666667d0
+courant_factor=0.03d0
+slope_type=1
+riemann='hlld'
+riemann2d='llf'
+/
+
+&SINK_PARAMS
+sink=.true.
+sink_form=.true.
+nsinkmax=32
+rho_type_sink=4
+sink_density_threshold=5d0
+sink_relevance_threshold=1.5d0
+sink_mass_threshold=0.1d0
+sink_nstar_frac=0d0
+sink_mseed=0.0003d0
+sink_recenter_on_peak=.false.
+sink_virial_check=.true.
+sink_virial_surface_terms=.true.
+sink_require_contraction=.true.
+/
+
+&SINK_ACCRETION_PARAMS
+accretion_type=0
+/
+
+&CORE_PARAMS
+core_form=.false.
+/

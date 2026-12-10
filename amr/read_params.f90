@@ -581,6 +581,9 @@ subroutine m_read_params(pst)
   real(kind=8)::sink_delta_tout=0 ! Time interval in Myr between each sink high frequency dump
   real(kind=8)::sink_mseed=1e6 ! Sink seed mass in solar masses
   logical::sink_form=.false.
+  logical::sink_virial_check=.false.  ! Virial criterion for sink formation
+  logical::sink_virial_surface_terms=.false. ! Improve virial with surface term
+  logical::sink_require_contraction=.false. ! Only form a sink when region is contracting
   integer::nstep_per_sink=1 ! Call sink formation every n coarse steps
   logical::sink_merge=.false.
   logical::sink_refine=.false.
@@ -794,7 +797,8 @@ subroutine m_read_params(pst)
        & ,sink_relevance_threshold,sink_density_threshold,sink_saddle_threshold &
        & ,sink_mass_threshold,sink_purity_threshold,sink_fraction_threshold &
        & ,sink_nstar_frac,sink_mseed,sink_delta_tout &
-       & ,sink_form,sink_merge,verbose_sink,sink_dump,drag_sink,nstep_per_sink
+       & ,sink_form,sink_merge,verbose_sink,sink_dump,drag_sink,nstep_per_sink &
+       & ,sink_virial_check,sink_virial_surface_terms,sink_require_contraction
   ! Black Hole accretion parameters
   namelist/sink_accretion_params/accretion_type,c_acc,acc_sink_boost,bondi_use_vrel,use_rho_inf &
        & ,eddington_cap,sink_b_spline_order,bondi_use_gas_mass,use_bondi_lambda &
@@ -1555,6 +1559,18 @@ subroutine m_read_params(pst)
         write(*,*)'Currently nstep_per_sink=',nstep_per_sink
         nml_ok=.false.
      endif
+  endif
+
+  if(sink_virial_check.or.sink_require_contraction)then
+#if NDIM==3 && defined(HYDRO) && defined(GRAV) && !defined(_CUDA)
+     if(.not.(sink.and.sink_form.and.hydro.and.poisson).or.rho_type_sink/=4)then
+        write(*,*)'Sink checks need sink, sink_form, hydro, poisson and rho_type_sink=4'
+        nml_ok=.false.
+     endif
+#else
+     write(*,*)'Error: sink clump checks need a 3D CPU build with HYDRO and GRAV'
+     nml_ok=.false.
+#endif
   endif
 
   ! Check that the clump finder uses a valid density field
@@ -2393,6 +2409,9 @@ subroutine m_read_params(pst)
   s%r%cone_observer = cone_observer
 
   s%r%rho_type_sink=rho_type_sink
+  s%r%sink_virial_check=sink_virial_check
+  s%r%sink_virial_surface_terms=sink_virial_surface_terms
+  s%r%sink_require_contraction=sink_require_contraction
   s%r%sink_descent=sink_descent
   s%r%sink_recenter_on_peak=sink_recenter_on_peak
   s%r%fudge_descent=fudge_descent

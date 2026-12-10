@@ -487,6 +487,9 @@ module amr_commons
 
      ! Sink parameters
      integer::rho_type_sink=1
+     logical::sink_virial_check=.false. ! Form a sink only if the surrounding region is subvirial
+     logical::sink_virial_surface_terms=.true. ! Include boundary stresses in sink virial check
+     logical::sink_require_contraction=.false. ! Form a sink only if the surrounding region is contracting
      integer::rho_type_core=4
      logical::sink_descent=.false.
      logical::sink_recenter_on_peak=.true.
