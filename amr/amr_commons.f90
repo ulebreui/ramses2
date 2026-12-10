@@ -248,6 +248,7 @@ module amr_commons
      logical::mf_hybrid_growth=.false.      ! Hybrid growth S+L (SMALLDUST>0, NFLUID=1, mf_scal_size)
      logical::mf_hybrid_frag=.false.        ! Hybrid growth: fragmentation
      real(kind=8)::mf_size_nofrag=250d-7    ! Hybrid growth: no fragmentation if a grain is below this size [cm]
+     real(kind=8)::mf_slope_frag=-3.5d0     ! Slope of the fragment size distribution n(s) ~ s^slope
      real(kind=8),dimension(1:nsmalldust)::small_dust2gas=0.01d0 ! Dust-to-gas ratio of each small-dust bin (S)
      ! Dusty wave and advection tests (RAMSES_ISM names)
      integer::dir_dustywave=1              ! Direction: 1 x, 2 y, 3 z

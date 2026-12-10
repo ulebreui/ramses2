@@ -161,6 +161,7 @@ module mdl_parameters
      enumerator::MDL_MULTIFLUID_DRAG
      enumerator::MDL_MONODISPERSE_GROWTH
      enumerator::MDL_COALA_GROWTH
+     enumerator::MDL_HYBRID_GROWTH
   end enum
 
   ! Maximum number of cpus

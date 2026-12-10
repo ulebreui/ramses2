@@ -372,7 +372,7 @@ subroutine m_read_params(pst)
   integer::mf_ndust_max_mrn=nfluid
   real(kind=8)::mf_size_min=5.0d-7,mf_size_max=2.5d-5,mf_mrn_index=3.5d0
   logical::mf_hybrid_growth=.false.,mf_hybrid_frag=.false.,mf_mrn_hybrid=.false.
-  real(kind=8)::mf_size_cut=1.0d30,mf_size_nofrag=250d-7
+  real(kind=8)::mf_size_cut=1.0d30,mf_size_nofrag=250d-7,mf_slope_frag=-3.5d0
   real(kind=8),dimension(1:nsmalldust)::small_dust2gas=0.01d0
   real(kind=8),dimension(1:nsmalldust+1)::s_hyb
   integer::idust_hyb,jcut_hyb
@@ -858,7 +858,7 @@ subroutine m_read_params(pst)
        & ,mf_mrn,mf_size_min,mf_size_max,mf_mrn_index,mf_ndust_max_mrn,mf_smallr_fix &
        & ,mf_stepinski,mf_vturb,mf_v_frag,mf_vturb_model,mf_tL_model &
        & ,mf_dust_growth,mf_turb_grow,mf_brow_grow,mf_drift_grow &
-       & ,mf_hybrid_growth,mf_hybrid_frag,mf_mrn_hybrid,mf_size_cut,mf_size_nofrag,small_dust2gas &
+       & ,mf_hybrid_growth,mf_hybrid_frag,mf_mrn_hybrid,mf_size_cut,mf_size_nofrag,mf_slope_frag,small_dust2gas &
        & ,dir_dustywave,k_dustywave,v0_dustywave,cs0_dustywave,rho0_dustywave,drho_dustywave, vshear_dustywave
 #endif
   associate(s=>pst%s)
@@ -2288,6 +2288,7 @@ subroutine m_read_params(pst)
   s%r%mf_hybrid_growth=mf_hybrid_growth
   s%r%mf_hybrid_frag=mf_hybrid_frag
   s%r%mf_size_nofrag=mf_size_nofrag
+  s%r%mf_slope_frag=mf_slope_frag
   s%r%small_dust2gas=small_dust2gas
 #if MFPSCAL>0
   ! Named scalars take the first slots, in this order (RAMSES_ISM init_multifluid)
