@@ -345,7 +345,7 @@ subroutine m_read_params(pst)
   character(LEN=10)::nimhd_split='strang'
 
   ! Ambipolar diffusion in the unsplit CPU solver (&NONIDEALMHD_PARAMS)
-  integer::nambipolar=0,ntestDADM=2,nminitimestep=0,use_x2d=0,ipsi_ionis=0
+  integer::nambipolar=0,ntestDADM=2,nminitimestep=0,use_x2d=0,ipsi_ionis=0,ismalldust=0
   real(kind=8)::gammaAD=1.0d0,rhoi0=1.0d0,coefad=0.1d0,coefalfven=1.d-10,rho_threshold=1.d-10,mu_gas=2.31d0
   logical::self_consistent_ionis=.false.
   real(kind=8)::plaw_mrn=3.5d0,grainsize_min_ion=5d-7,grainsize_max_ion=250d-7
@@ -1863,6 +1863,21 @@ subroutine m_read_params(pst)
      write(*,*)'Error: nambipolar=1 needs MHD=1 and NDIM=3'
      nml_ok=.false.
 #endif
+#if SMALLDUST>0
+  ! Small dust of the hybrid growth: the last nsmalldust gas passive
+  ! scalars (rho_S of each bin), before ipsi_ionis if used
+  ismalldust=nvar_gas-nsmalldust+1
+  if(ipsi_ionis>0)ismalldust=ismalldust-1
+  if(ismalldust<ichem)then
+     write(*,*)'Error: SMALLDUST=',nsmalldust,' needs more passive scalars, ismalldust=',ismalldust,' < ichem=',ichem
+     nml_ok=.false.
+  endif
+  if(nfluid/=1)then
+     write(*,*)'Error: SMALLDUST>0 (hybrid growth) needs NFLUID=1 (population L)'
+     nml_ok=.false.
+  endif
+  write(*,*)'   ismalldust = ',ismalldust,' (',nsmalldust,' small dust bins)'
+#endif
 #if defined(_CUDA) || defined(_METAL)
      write(*,*)'Error: nambipolar=1 (unsplit ambipolar diffusion) is only available on CPU'
      nml_ok=.false.
@@ -2091,7 +2106,7 @@ subroutine m_read_params(pst)
   s%r%epsilon_ionis=epsilon_ionis
   s%r%use_x2d=use_x2d
   s%r%ipsi_ionis=ipsi_ionis
-
+  s%r%ismalldust=ismalldust
   s%r%nimhd_composite=nimhd_solver/='unsplit'.and.nlevelmax>levelmin.and.all(nsubcycle(levelmin:nlevelmax-1)==1)
   s%r%gamma_rad=gamma_rad(1:nener+1)
   s%r%dual_energy=dual_energy

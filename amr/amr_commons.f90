@@ -199,7 +199,7 @@ module amr_commons
      real(kind=8)::epsilon_ionis=1d-6               ! Tolerance of the charge solver
      integer::use_x2d=0                             ! 1: resistivity table resnh.dat (ntestDADM=0)
      integer::ipsi_ionis=0                          ! Passive scalar of -rho*psi (ntestDADM=2 warm start)
-
+     integer::ismalldust=0                          ! First gas passive scalar of the small dust (hybrid, SMALLDUST>0)
      real(kind=8),dimension(1:nener+1)::gamma_rad=1.33333333334d0
      logical ::induction=.false.
      logical ::entropy=.false.

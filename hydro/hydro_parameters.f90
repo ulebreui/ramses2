@@ -33,6 +33,13 @@ module hydro_parameters
 #else
   integer,parameter::mfpscal=0
 #endif
+  ! Hybrid dust growth: number of small-dust bins (population S),
+  ! stored as gas passive scalars (rho_S of each bin)
+#ifdef SMALLDUST
+  integer,parameter::nsmalldust=SMALLDUST
+#else
+  integer,parameter::nsmalldust=0
+#endif
   integer,parameter::nvarspec=4+mfpscal          ! variables per dust fluid
   integer,parameter::nvarflu=nfluid*nvarspec      ! all dust variables
   integer,parameter::nvar_gas=nvar-nvarflu        ! last gas variable in uold

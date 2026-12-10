@@ -35,6 +35,7 @@ NPSCAL = 0
 NFLUID = 0
 MFPSCAL = 0
 COALA = 0
+SMALLDUST = 0
 NRTGRP = 1
 NCRGRP = 1
 NHILBERT = 1
@@ -68,7 +69,7 @@ ifeq ($(DO_CR),1)
    DEFINES += -DMHD -DDO_CR -DNCRGRP=$(NCRGRP)
 endif
 NVARFLU := $(NFLUID)*4+$(NFLUID)*$(MFPSCAL)
-NVAR := $(NHYDRO)+$(NENER)+$(NPSCAL)+$(NMETAL)+$(NION)+$(NVARFLU)
+NVAR := $(NHYDRO)+$(NENER)+$(NPSCAL)+$(NMETAL)+$(NION)+$(SMALLDUST)+$(NVARFLU)
 #############################################################################
 # Collect git version and Makefile options
 GITBRANCH = $(shell git rev-parse --abbrev-ref HEAD)
@@ -77,7 +78,7 @@ GITREPO = $(shell git config --get remote.origin.url)
 BUILDDATE = $(shell date +"%D-%T")
 BUILDCOMMAND = ${MAKE} ${MAKEFLAGS}
 DEFINES += -DNDIM=$(NDIM)
-DEFINES += -DNFLUID=$(NFLUID) -DMFPSCAL=$(MFPSCAL)
+DEFINES += -DNFLUID=$(NFLUID) -DMFPSCAL=$(MFPSCAL) -DSMALLDUST=$(SMALLDUST)
 ifeq ($(COALA),1)
    DEFINES += -DCOALA
 endif
@@ -373,7 +374,7 @@ MODOBJ +=  multigrid_fine_coarse.o rho_fine.o upload.o init_xion.o \
 	 interpol_hydro.o update_time.o timer.o init_refine_basegrid.o load_balance.o refine_utils.o \
 	 grav_ana.o interpol_phi.o phi_fine_cg.o force_fine.o poisson_flag.o multigrid_fine_commons.o \
 	 boundana.o cr_boundana.o godunov_utils.o mf_godunov_utils.o write_screen.o courant_fine.o newdt_fine.o \
-	 godunov_fine.o multifluid_drag.o mf_growth_utils.o monodisperse_growth.o umuscl.o synchro_hydro_fine.o source_hydro_fine.o cooling_fine.o \
+	 godunov_fine.o multifluid_drag.o mf_growth_utils.o mf_hybrid.o monodisperse_growth.o umuscl.o synchro_hydro_fine.o source_hydro_fine.o cooling_fine.o \
 	 input_hydro_condinit.o input_hydro_gadget.o init_flow_fine.o \
 	 condinit.o vecpotentialinit.o init_refine_adaptive.o init_refine_restart.o \
 	 init_refine_ramses.o title.o units.o move_fine.o rho_ana.o \

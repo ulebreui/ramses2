@@ -112,6 +112,7 @@ marshal.o: amr_commons.o amr_parameters.o cache_commons.o cr_parameters.o hydro_
 mdl.o: amr_commons.o amr_parameters.o clfind_commons.o mdl_commons.o
 mf_godunov_utils.o: amr_commons.o amr_parameters.o hydro_parameters.o
 mf_growth_utils.o: amr_commons.o
+mf_hybrid.o: amr_parameters.o
 monodisperse_growth.o: amr_parameters.o boundaries.o cache.o cache_commons.o hydro_flag.o hydro_parameters.o mdl.o mdl_commons.o mf_growth_utils.o nbors_utils.o ramses_commons.o
 move_fine.o: amr_commons.o amr_parameters.o boundaries.o cache.o cache_commons.o cr_parameters.o hydro_parameters.o mdl.o mdl_commons.o nbors_utils.o pm_commons.o pm_parameters.o ramses_commons.o rho_fine.o rngstream.o rt_parameters.o
 movie.o: amr_commons.o amr_parameters.o hilbert.o hydro_parameters.o mdl.o mdl_commons.o output_amr.o pm_commons.o ramses_commons.o rt_parameters.o
