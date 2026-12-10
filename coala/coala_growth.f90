@@ -41,10 +41,9 @@ subroutine coala_growth_fine(s,ilevel)
   use amr_parameters, only: ndim, twotondim
   use hydro_parameters, only: nener, nfluid, irhomf
   use ramses_commons, only: ramses_t
-  use constants, only: mH
   use coala_commons, only: massgrid, massbins, tabflux_coag_k0
   use coala_interface, only: coala_coag_k0
-  use mf_growth_utils, only: mf_vturb_fun, mf_cs_fun
+  use mf_growth_utils, only: mf_cs_fun, mf_turb_scales, mf_dv_matrix
   implicit none
   type(ramses_t)::s
   integer::ilevel
@@ -63,16 +62,17 @@ subroutine coala_growth_fine(s,ilevel)
   ! Only the dust densities change: the momenta are not transferred
   ! between bins (as RAMSES_ISM).
   !---------------------------------------------------------
-  integer::igrid,ind,ifluid,jfluid,idim
+  integer::igrid,ind,ifluid,idim
 #if NENER>0
   integer::irad
 #endif
   real(kind=8)::scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2,scale_m
-  real(kind=8)::pi,dx,dteff,rhog,ekin,emag,eint,cs,pres,gmod,tL,vturb
-  real(kind=8)::tsl,tss,x,fst,dvt,dvd,dvb,eps_rhodust
+  real(kind=8)::pi,dx,dteff,rhog,ekin,emag,eint,cs,pres,tL,vturb
+  real(kind=8)::eps_rhodust
   logical::turb_ok
   real(kind=8),dimension(1:nfluid)::sgr,dgr,mgr,ts,rhod_in,rhod_out
   real(kind=8),dimension(1:3,1:nfluid)::vd
+  real(kind=8),dimension(1:3)::gacc
   real(kind=8),dimension(1:nfluid,1:nfluid)::dvij
 
   associate(r=>s%r,g=>s%g,m=>s%m)
@@ -124,61 +124,21 @@ subroutine coala_growth_fine(s,ilevel)
            end do
         end do
 
-        ! Turbulent velocity and eddy time (mf_vturb_model=0 only)
-        turb_ok=.false.
-        vturb=0.0d0
-        tL=0.0d0
-        if(r%mf_turb_grow)then
-           vturb=mf_vturb_fun(r,rhog,pres,scale_v,0.0d0)
-           if(r%mf_tL_model==1)then
-              if(vturb>0.0d0)then
-                 tL=dx/vturb
-                 turb_ok=.true.
-              endif
-           else
-              gmod=0.0d0
+        ! Turbulent velocity, eddy time and relative velocities (mf_growth_utils)
+        gacc=0.0d0
 #ifdef GRAV
-              do idim=1,ndim
-                 gmod=gmod+m%f(ind,idim,igrid)**2
-              end do
-#else
-              do idim=1,ndim
-                 gmod=gmod+r%constant_gravity(idim)**2
-              end do
-#endif
-              gmod=sqrt(gmod)
-              if(gmod>0.0d0)then
-                 tL=cs/gmod
-                 turb_ok=.true.
-              endif
-           endif
-        endif
-
-        ! Relative velocities between the bins
-        do ifluid=1,nfluid
-           do jfluid=1,nfluid
-              dvt=0.0d0
-              if(turb_ok)then
-                 tsl=max(ts(ifluid),ts(jfluid))
-                 tss=min(ts(ifluid),ts(jfluid))
-                 x=tss/tsl
-                 fst=3.2d0-1.0d0-x+2.0d0/(1.0d0+x)*(1.0d0/2.6d0+x**3/(1.6d0+x))
-                 dvt=vturb*sqrt(fst*tsl/tL)
-              endif
-              dvd=0.0d0
-              if(r%mf_drift_grow)then
-                 dvd=sqrt((vd(1,ifluid)-vd(1,jfluid))**2+(vd(2,ifluid)-vd(2,jfluid))**2 &
-                      &  +(vd(3,ifluid)-vd(3,jfluid))**2)
-              endif
-              dvb=0.0d0
-              if(r%mf_brow_grow)then
-                 dvb=cs*sqrt(8.0d0/(pi*r%gamma))*sqrt(r%mu_gas*mH/scale_m &
-                      & *(mgr(ifluid)+mgr(jfluid))/(mgr(ifluid)*mgr(jfluid)))
-              endif
-              dvij(ifluid,jfluid)=max(sqrt(dvt**2+dvd**2+dvb**2),r%smallc)
-           end do
+        do idim=1,ndim
+           gacc(idim)=m%f(ind,idim,igrid)
         end do
+#else
+        do idim=1,ndim
+           gacc(idim)=r%constant_gravity(idim)
+        end do
+#endif
+        call mf_turb_scales(r,rhog,pres,cs,dx,gacc,scale_v,vturb,tL,turb_ok)
+        call mf_dv_matrix(r,nfluid,ts,mgr,vd,cs,vturb,tL,turb_ok,scale_m,dvij)
 
+        
         ! Coagulation over dt (COALA, order 0)
         eps_rhodust=rhog*1.0d-11
         call coala_coag_k0(eps_rhodust,nfluid,massgrid,massbins,tabflux_coag_k0, &

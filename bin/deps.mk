@@ -111,7 +111,7 @@ load_balance.o: amr_commons.o amr_parameters.o cache.o cache_commons.o cr_parame
 marshal.o: amr_commons.o amr_parameters.o cache_commons.o cr_parameters.o hydro_parameters.o rt_parameters.o
 mdl.o: amr_commons.o amr_parameters.o clfind_commons.o mdl_commons.o
 mf_godunov_utils.o: amr_commons.o amr_parameters.o hydro_parameters.o
-mf_growth_utils.o: amr_commons.o
+mf_growth_utils.o: amr_commons.o constants.o
 mf_hybrid.o: amr_parameters.o
 monodisperse_growth.o: amr_parameters.o boundaries.o cache.o cache_commons.o hydro_flag.o hydro_parameters.o mdl.o mdl_commons.o mf_growth_utils.o nbors_utils.o ramses_commons.o
 move_fine.o: amr_commons.o amr_parameters.o boundaries.o cache.o cache_commons.o cr_parameters.o hydro_parameters.o mdl.o mdl_commons.o nbors_utils.o pm_commons.o pm_parameters.o ramses_commons.o rho_fine.o rngstream.o rt_parameters.o
@@ -188,7 +188,7 @@ write_screen.o: amr_commons.o amr_parameters.o color_module.o hydro_parameters.o
 
 ifeq ($(COALA),1)
 amr_step.o: coala_growth.o
-coala_growth.o: amr_parameters.o coala_commons.o coala_interface.o constants.o hydro_parameters.o mdl.o mdl_commons.o mf_growth_utils.o ramses_commons.o
+coala_growth.o: amr_parameters.o coala_commons.o coala_interface.o hydro_parameters.o mdl.o mdl_commons.o mf_growth_utils.o ramses_commons.o
 task_manager.o: coala_growth.o
 endif
 
