@@ -65,6 +65,8 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("outputs", nargs="+")
     p.add_argument("--tol", type=float, default=1e-5)
+    p.add_argument("--growth", action="store_true",
+        help="dust growth (COALA): check the total dust mass, not each fluid")
     a = p.parse_args()
     outs = sorted(a.outputs)
 
@@ -81,7 +83,11 @@ if __name__ == "__main__":
         # Gas: grid gas + gas part of the sinks
         err_g = rel(mg+(ms-np.sum(msd)), mg0+(ms0-np.sum(msd0)))
         # Dust: worst fluid
-        err_d = max(rel(md[i]+msd[i], md0[i]+msd0[i]) for i in range(nfluid))
+        # Dust: worst fluid, or total dust with growth (mass moves between bins)
+        if a.growth:
+            err_d = rel(np.sum(md)+np.sum(msd), np.sum(md0)+np.sum(msd0))
+        else:
+            err_d = max(rel(md[i]+msd[i], md0[i]+msd0[i]) for i in range(nfluid))
         err_t = rel(mg+np.sum(md)+ms, mtot0)
         ok &= max(err_g, err_d, err_t) <= a.tol
         print("%-14s %10.4e %5d %11.4e %11.4e %11.3e %11.3e %11.3e"
@@ -91,7 +97,7 @@ if __name__ == "__main__":
     plt.figure(figsize=(6, 3.5))
     floor = 1e-16
     plt.semilogy(ts, np.maximum(eg, floor), "o-", label="gas (grid + sinks)")
-    plt.semilogy(ts, np.maximum(ed, floor), "s-", label="dust (grid + sinks), worst fluid")
+    plt.semilogy(ts, np.maximum(ed, floor), "s-", label="dust (grid + sinks), " + ("total" if a.growth else "worst fluid"))
     plt.semilogy(ts, np.maximum(et, floor), "^-", label="total")
     plt.axhline(a.tol, color="k", ls="--", lw=0.8, label="tolerance")
     plt.xlabel("time (code units)")

@@ -44,7 +44,7 @@ subroutine coala_growth_fine(s,ilevel)
   use constants, only: mH
   use coala_commons, only: massgrid, massbins, tabflux_coag_k0
   use coala_interface, only: coala_coag_k0
-  use mf_growth_utils, only: mf_vturb_fun
+  use mf_growth_utils, only: mf_vturb_fun, mf_cs_fun
   implicit none
   type(ramses_t)::s
   integer::ilevel
@@ -112,7 +112,7 @@ subroutine coala_growth_fine(s,ilevel)
            eint=eint-m%uold(ind,5+irad,igrid)
         end do
 #endif
-        cs=sqrt(max(r%gamma*(r%gamma-1.0d0)*eint/rhog,r%smallc**2))
+        cs=mf_cs_fun(r,rhog,eint,scale_nH,scale_T2)
         pres=rhog*cs**2/r%gamma
 
         ! Stopping times and velocities of the bins

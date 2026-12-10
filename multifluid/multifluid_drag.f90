@@ -37,6 +37,7 @@ subroutine multifluid_drag_fine(r,g,m,ilevel)
   use amr_parameters, only: twotondim
   use hydro_parameters, only: nener, nfluid, irhomf
   use amr_commons, only: run_t, global_t, mesh_t
+  use mf_growth_utils, only: mf_cs_fun
   implicit none
   type(run_t)::r
   type(global_t)::g
@@ -88,8 +89,7 @@ subroutine multifluid_drag_fine(r,g,m,ilevel)
            eint=eint-m%uold(ind,5+irad,igrid)
         end do
 #endif
-        cs=sqrt(max(r%gamma*(r%gamma-1.0d0)*eint/rhog,r%smallc**2))
- 
+        cs=mf_cs_fun(r,rhog,eint,scale_nH,scale_T2)
         ! Kinetic energy of the dust before the drag
         de=0.0d0
         do ifluid=1,nfluid

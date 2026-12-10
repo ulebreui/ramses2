@@ -42,7 +42,7 @@ subroutine monodisperse_growth_fine(s,ilevel)
   use cache
   use nbors_utils
   use boundaries, only: init_bound_refine
-  use mf_growth_utils, only: mf_vturb_fun, mf_vfrag_fun
+  use mf_growth_utils, only: mf_vturb_fun, mf_vfrag_fun, mf_cs_fun
   implicit none
   type(ramses_t)::s
   integer::ilevel
@@ -108,7 +108,7 @@ subroutine monodisperse_growth_fine(s,ilevel)
            eint=eint-m%uold(ind,5+irad,igrid)
         end do
 #endif
-        cs=sqrt(max(r%gamma*(r%gamma-1.0d0)*eint/rhog,r%smallc**2))
+        cs=mf_cs_fun(r,rhog,eint,scale_nH,scale_T2)
         pres=rhog*cs**2/r%gamma
 
         ! Local mass-weighted velocity dispersion over the cell and its
