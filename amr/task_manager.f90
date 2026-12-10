@@ -108,6 +108,9 @@ function worker_init(mdl) result(pst)
 #if NFLUID>0
   use multifluid_drag_module, only: r_multifluid_drag_fine
 #endif
+#if NFLUID>0 && MFPSCAL>0
+  use monodisperse_growth_module, only: r_monodisperse_growth_fine
+#endif
   use cooling_fine_module, only: r_cooling_fine
   use init_xion_module, only: r_init_xion
   use star_formation_module, only: r_star_formation
@@ -257,6 +260,9 @@ function worker_init(mdl) result(pst)
   call mdl_add_service(pst%s%mdl,MDL_NIMHD_FINE,             pst,C_FUNLOC(r_nimhd_fine),2,0,"nimhd_fine")
 #if NFLUID>0
   call mdl_add_service(pst%s%mdl,MDL_MULTIFLUID_DRAG,        pst,C_FUNLOC(r_multifluid_drag_fine),1,0,"multifluid_drag")
+#endif
+#if NFLUID>0 && MFPSCAL>0
+  call mdl_add_service(pst%s%mdl,MDL_MONODISPERSE_GROWTH,    pst,C_FUNLOC(r_monodisperse_growth_fine),1,0,"monodisperse_growth")
 #endif
   call mdl_add_service(pst%s%mdl,MDL_COOLING_FINE,           pst,C_FUNLOC(r_cooling_fine),1,0,"cooling_fine")
   call mdl_add_service(pst%s%mdl,MDL_INIT_XION,              pst,C_FUNLOC(r_init_xion),1,0,"init_xion")

@@ -26,6 +26,9 @@ recursive subroutine m_amr_step(pst,ilevel,icount,done)
 #if NFLUID>0
   use multifluid_drag_module, only: r_multifluid_drag_fine
 #endif
+#if NFLUID>0 && MFPSCAL>0
+  use monodisperse_growth_module, only: r_monodisperse_growth_fine
+#endif
   use cooling_fine_module, only: r_cooling_fine
   use newdt_fine_module, only: m_newdt_fine,r_broadcast_dt,in_broadcast_dt_t
   use movie_module, only: m_output_frame
@@ -465,6 +468,14 @@ recursive subroutine m_amr_step(pst,ilevel,icount,done)
         if(r%mf_drag_solver/=0)then
            call m_timer('multifluid - drag','start')
            call r_multifluid_drag_fine(pst,ilevel,1)
+        endif
+#endif
+
+#if NFLUID>0 && MFPSCAL>0
+        ! Stepinski (monodisperse) grain growth on the size scalar, after the drag
+        if(r%mf_stepinski)then
+           call m_timer('multifluid - growth','start')
+           call r_monodisperse_growth_fine(pst,ilevel,1)
         endif
 #endif
 

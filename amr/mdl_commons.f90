@@ -159,6 +159,7 @@ module mdl_parameters
      enumerator::MDL_CORE_RETIREMENT
      enumerator::MDL_CORE_TO_STAR_FORMATION
      enumerator::MDL_MULTIFLUID_DRAG
+     enumerator::MDL_MONODISPERSE_GROWTH
   end enum
 
   ! Maximum number of cpus

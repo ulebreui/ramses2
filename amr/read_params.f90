@@ -362,6 +362,8 @@ subroutine m_read_params(pst)
   logical::mf_scal_size=.false.,mf_scal_dens=.false.
   logical::mf_poisson=.true.
   logical::mf_smallr_fix=.false.
+  logical::mf_stepinski=.false.
+  real(kind=8)::mf_vturb=2.0d4,mf_v_frag=1.5d3
   integer::ifluid,ipscal_ref
   real(kind=8),dimension(1:nfluid)::mf_grainsize=1d-5,mf_graindens=1d0,Kdrag_dustywave=0.0d0
   logical::mf_mrn=.false.
@@ -847,6 +849,7 @@ subroutine m_read_params(pst)
        & ,mf_drag_solver,mf_backreaction,mf_gasheating,mf_kwok_drag_correction &
        & ,mf_grainsize,mf_graindens,Kdrag_dustywave,mf_scal_size,mf_scal_dens, mf_poisson &
        & ,mf_mrn,mf_size_min,mf_size_max,mf_mrn_index,mf_ndust_max_mrn,mf_smallr_fix &
+       & ,mf_stepinski,mf_vturb,mf_v_frag &
        & ,dir_dustywave,k_dustywave,v0_dustywave,cs0_dustywave,rho0_dustywave,drho_dustywave
 #endif
   associate(s=>pst%s)
@@ -1373,6 +1376,10 @@ subroutine m_read_params(pst)
   if(mf_mrn.and.mf_size_min>=mf_size_max)then
      write(*,*)'Error: mf_mrn needs mf_size_min < mf_size_max'
      nml_ok=.false.
+  endif
+  if(mf_stepinski.and..not.mf_scal_size)then
+   write(*,*)'Error: mf_stepinski needs mf_scal_size=.true. (MFPSCAL>0)'
+   nml_ok=.false.
   endif
 #if defined(_CUDA) || defined(_METAL)
   write(*,*)'Error: NFLUID>0 (multifluid dust) is only available on CPU'
@@ -2132,6 +2139,9 @@ subroutine m_read_params(pst)
   s%r%mf_scal_dens=mf_scal_dens
   s%r%mf_poisson=mf_poisson
   s%r%mf_smallr_fix=mf_smallr_fix
+  s%r%mf_stepinski=mf_stepinski
+  s%r%mf_vturb=mf_vturb
+  s%r%mf_v_frag=mf_v_frag
 #if MFPSCAL>0
   ! Named scalars take the first slots, in this order (RAMSES_ISM init_multifluid)
   do ifluid=1,nfluid

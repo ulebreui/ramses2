@@ -234,6 +234,9 @@ module amr_commons
      integer,dimension(1:nfluid)::idensmf=0 ! Index in uold of the grain density scalar (0: none)
      logical::mf_poisson=.true.             ! Dust mass in the Poisson source (self-gravity)
      logical::mf_smallr_fix=.false.         ! Floor rho_d at smallr after the hydro step (velocities kept)
+     logical::mf_stepinski=.false.          ! Stepinski (monodisperse) growth of the size scalar
+     real(kind=8)::mf_vturb=2.0d4           ! Turbulent velocity for the grain relative velocity [cm/s]
+     real(kind=8)::mf_v_frag=1.5d3          ! Fragmentation velocity [cm/s]
      ! Dusty wave and advection tests (RAMSES_ISM names)
      integer::dir_dustywave=1              ! Direction: 1 x, 2 y, 3 z
      real(kind=8)::k_dustywave=1.0d0       ! Reduced wave vector
