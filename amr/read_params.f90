@@ -371,6 +371,11 @@ subroutine m_read_params(pst)
   logical::mf_mrn=.false.
   integer::mf_ndust_max_mrn=nfluid
   real(kind=8)::mf_size_min=5.0d-7,mf_size_max=2.5d-5,mf_mrn_index=3.5d0
+  logical::mf_hybrid_growth=.false.,mf_hybrid_frag=.false.,mf_mrn_hybrid=.false.
+  real(kind=8)::mf_size_cut=1.0d30,mf_size_nofrag=250d-7
+  real(kind=8),dimension(1:nsmalldust)::small_dust2gas=0.01d0
+  real(kind=8),dimension(1:nsmalldust+1)::s_hyb
+  integer::idust_hyb,jcut_hyb
   real(kind=8)::a_mrn,eps_mrn
   real(kind=8),dimension(1:nfluid+1)::s_mrn
   integer::dir_dustywave=1
@@ -853,6 +858,7 @@ subroutine m_read_params(pst)
        & ,mf_mrn,mf_size_min,mf_size_max,mf_mrn_index,mf_ndust_max_mrn,mf_smallr_fix &
        & ,mf_stepinski,mf_vturb,mf_v_frag,mf_vturb_model,mf_tL_model &
        & ,mf_dust_growth,mf_turb_grow,mf_brow_grow,mf_drift_grow &
+       & ,mf_hybrid_growth,mf_hybrid_frag,mf_mrn_hybrid,mf_size_cut,mf_size_nofrag,small_dust2gas &
        & ,dir_dustywave,k_dustywave,v0_dustywave,cs0_dustywave,rho0_dustywave,drho_dustywave, vshear_dustywave
 #endif
   associate(s=>pst%s)
@@ -1421,6 +1427,42 @@ subroutine m_read_params(pst)
         nml_ok=.false.
      endif
   endif
+
+    if(mf_hybrid_growth.or.mf_mrn_hybrid)then
+#if SMALLDUST==0
+     write(*,*)'Error: mf_hybrid_growth and mf_mrn_hybrid need SMALLDUST>0 (small-dust bins)'
+     nml_ok=.false.
+#endif
+     if(mf_size_min>=mf_size_max)then
+        write(*,*)'Error: the hybrid growth needs mf_size_min < mf_size_max'
+        nml_ok=.false.
+     endif
+     if(mf_mrn)then
+        write(*,*)'Error: mf_mrn redistributes the dust fluids, use mf_mrn_hybrid with the hybrid growth'
+        nml_ok=.false.
+     endif
+  endif
+  if(mf_hybrid_growth)then
+     if(.not.mf_scal_size)then
+        write(*,*)'Error: mf_hybrid_growth needs mf_scal_size=.true. (size of L, MFPSCAL>=1)'
+        nml_ok=.false.
+     endif
+     if(mf_stepinski.or.mf_dust_growth)then
+        write(*,*)'Error: mf_hybrid_growth is incompatible with mf_stepinski and mf_dust_growth'
+        nml_ok=.false.
+     endif
+     if(.not.(mf_turb_grow.or.mf_brow_grow.or.mf_drift_grow))then
+        write(*,*)'Warning: mf_hybrid_growth without mf_turb_grow, mf_brow_grow or mf_drift_grow: no growth'
+     endif
+     if(mf_vturb_model/=0)then
+        write(*,*)'Error: mf_hybrid_growth only supports mf_vturb_model=0 for now'
+        nml_ok=.false.
+     endif
+  endif
+  if(mf_hybrid_frag.and..not.mf_hybrid_growth)then
+     write(*,*)'Warning: mf_hybrid_frag without mf_hybrid_growth has no effect'
+  endif
+
 #if defined(_CUDA) || defined(_METAL)
   write(*,*)'Error: NFLUID>0 (multifluid dust) is only available on CPU'
   nml_ok=.false.
@@ -1863,21 +1905,7 @@ subroutine m_read_params(pst)
      write(*,*)'Error: nambipolar=1 needs MHD=1 and NDIM=3'
      nml_ok=.false.
 #endif
-#if SMALLDUST>0
-  ! Small dust of the hybrid growth: the last nsmalldust gas passive
-  ! scalars (rho_S of each bin), before ipsi_ionis if used
-  ismalldust=nvar_gas-nsmalldust+1
-  if(ipsi_ionis>0)ismalldust=ismalldust-1
-  if(ismalldust<ichem)then
-     write(*,*)'Error: SMALLDUST=',nsmalldust,' needs more passive scalars, ismalldust=',ismalldust,' < ichem=',ichem
-     nml_ok=.false.
-  endif
-  if(nfluid/=1)then
-     write(*,*)'Error: SMALLDUST>0 (hybrid growth) needs NFLUID=1 (population L)'
-     nml_ok=.false.
-  endif
-  write(*,*)'   ismalldust = ',ismalldust,' (',nsmalldust,' small dust bins)'
-#endif
+
 #if defined(_CUDA) || defined(_METAL)
      write(*,*)'Error: nambipolar=1 (unsplit ambipolar diffusion) is only available on CPU'
      nml_ok=.false.
@@ -1913,6 +1941,22 @@ subroutine m_read_params(pst)
         nml_ok=.false.
      endif
   endif
+
+#if SMALLDUST>0
+  ! Small dust of the hybrid growth: the last nsmalldust gas passive
+  ! scalars (rho_S of each bin), before ipsi_ionis if used
+  ismalldust=nvar_gas-nsmalldust+1
+  if(ipsi_ionis>0)ismalldust=ismalldust-1
+  if(ismalldust<ichem)then
+     write(*,*)'Error: SMALLDUST=',nsmalldust,' needs more passive scalars, ismalldust=',ismalldust,' < ichem=',ichem
+     nml_ok=.false.
+  endif
+  if(nfluid/=1)then
+     write(*,*)'Error: SMALLDUST>0 (hybrid growth) needs NFLUID=1 (population L)'
+     nml_ok=.false.
+  endif
+  write(*,*)'   ismalldust = ',ismalldust,' (',nsmalldust,' small dust bins)'
+#endif
 
   if(.not. nml_ok)then
      write(*,*)'Too many errors in the namelist'
@@ -2182,6 +2226,42 @@ subroutine m_read_params(pst)
              & ifluid,mf_grainsize(ifluid),mf_dust2gas(ifluid)
      end do
   endif
+#if SMALLDUST>0
+  ! Hybrid MRN (RAMSES_ISM hybrid_init_dust_to_gas_ratio): nsmalldust log bins
+  ! from mf_size_min to mf_size_max [cm], MRN (total small_dust2gas(1)) in the bins
+  ! up to the one containing mf_size_cut, floor 1e-10 above.
+  ! L (fluid 1): floor 1e-10, size 1.001*mf_size_max (as chimera)
+  if(mf_mrn_hybrid)then
+     do idust_hyb=1,nsmalldust+1
+        s_hyb(idust_hyb)=10.0d0**(log10(mf_size_max/mf_size_min)*dble(idust_hyb-1)/dble(nsmalldust)+log10(mf_size_min))
+     end do
+     jcut_hyb=nsmalldust
+     do idust_hyb=1,nsmalldust
+        if(mf_size_cut<s_hyb(idust_hyb+1))then
+           jcut_hyb=idust_hyb
+           exit
+        endif
+     end do
+     a_mrn=0.0d0
+     do idust_hyb=1,jcut_hyb
+        a_mrn=a_mrn+s_hyb(idust_hyb+1)**(4.0d0-mf_mrn_index)-s_hyb(idust_hyb)**(4.0d0-mf_mrn_index)
+     end do
+     eps_mrn=small_dust2gas(1)
+     do idust_hyb=1,nsmalldust
+        small_dust2gas(idust_hyb)=1.0d-10
+        if(idust_hyb<=jcut_hyb)then
+           small_dust2gas(idust_hyb)=eps_mrn*(s_hyb(idust_hyb+1)**(4.0d0-mf_mrn_index) &
+                & -s_hyb(idust_hyb)**(4.0d0-mf_mrn_index))/a_mrn
+        endif
+        write(*,'(" Hybrid MRN: S bin ",I0,", grain size = ",ES11.4," cm, dust-to-gas ratio = ",ES11.4)') &
+             & idust_hyb,sqrt(s_hyb(idust_hyb)*s_hyb(idust_hyb+1)),small_dust2gas(idust_hyb)
+     end do
+     mf_dust2gas(1)=1.0d-10
+     mf_grainsize(1)=1.001d0*mf_size_max
+     write(*,'(" Hybrid MRN: L, grain size = ",ES11.4," cm, dust-to-gas ratio = ",ES11.4)') &
+          & mf_grainsize(1),mf_dust2gas(1)
+  endif
+#endif
   s%r%mf_dust2gas=mf_dust2gas
   s%r%mf_drag_solver=mf_drag_solver
   s%r%mf_backreaction=mf_backreaction
@@ -2205,6 +2285,10 @@ subroutine m_read_params(pst)
   s%r%mf_drift_grow=mf_drift_grow
   s%r%mf_size_min=mf_size_min
   s%r%mf_size_max=mf_size_max
+  s%r%mf_hybrid_growth=mf_hybrid_growth
+  s%r%mf_hybrid_frag=mf_hybrid_frag
+  s%r%mf_size_nofrag=mf_size_nofrag
+  s%r%small_dust2gas=small_dust2gas
 #if MFPSCAL>0
   ! Named scalars take the first slots, in this order (RAMSES_ISM init_multifluid)
   do ifluid=1,nfluid

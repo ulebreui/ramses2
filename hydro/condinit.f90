@@ -5,6 +5,9 @@
 subroutine condinit(r,g,x,q,dx,nn)
   use amr_parameters, only: ndim, nvector
   use hydro_parameters, only: nvar, nener
+#if SMALLDUST>0
+  use hydro_parameters, only: nsmalldust
+#endif
 #if NFLUID>0
   use hydro_parameters, only: nfluid, irhomf
 #if MFPSCAL>0
@@ -59,6 +62,9 @@ subroutine condinit(r,g,x,q,dx,nn)
 #if NFLUID>0 && MFPSCAL>0
   integer::ifluid_s
   real(kind=8)::sl_mf,st_mf,sd_mf,sv_mf,snH_mf,sT2_mf
+#endif
+#if SMALLDUST>0
+  integer::ismall_s
 #endif
 #if INIT==CPAW
   real(kind=8)::ss
@@ -665,6 +671,13 @@ subroutine condinit(r,g,x,q,dx,nn)
   end do
 #endif
 
+#if SMALLDUST>0
+  ! Small dust of the hybrid growth (gas passive scalars): dust-to-gas ratio
+  ! of each S bin (primitive variable: rho_S = small_dust2gas*rho_gas)
+  do ismall_s=1,nsmalldust
+     q(1:nn,r%ismalldust+ismall_s-1)=r%small_dust2gas(ismall_s)
+  end do
+#endif
 
   ! Compute entropy if needed
   if(r%entropy)then
