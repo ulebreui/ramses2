@@ -596,6 +596,8 @@ subroutine condinit(r,g,x,q,dx,nn)
         q(i,irhomf(ifluid))=r%mf_dust2gas(ifluid)*r%rho0_dustywave &
              & *(1.0d0+r%drho_dustywave*sin(2.0d0*pi*r%k_dustywave*xn/r%box_size(r%dir_dustywave)))
         q(i,irhomf(ifluid)+r%dir_dustywave)=r%v0_dustywave
+        ! Optional transverse shear (gas), component dir_dustywave+1 (cyclic)
+        q(i,1+mod(r%dir_dustywave,3)+1)=r%vshear_dustywave*sin(2.0d0*pi*r%k_dustywave*xn/r%box_size(r%dir_dustywave))
 #if MFPSCAL>0
         do ip_mf=1,mfpscal
            q(i,ipscalmf(ifluid,ip_mf))=1.0d0+0.5d0*cos(2.0d0*pi*r%k_dustywave*xn/r%box_size(r%dir_dustywave))
