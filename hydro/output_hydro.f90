@@ -39,7 +39,7 @@ end subroutine r_output_hydro
 !###################################################
 subroutine output_hydro(s,filename)
   use amr_parameters, only: ndim, twotondim, flen, nbuf_io
-  use hydro_parameters, only: nvar, nprim, nener,ie,nprim_gas,nvar_gas
+  use hydro_parameters, only: nvar, nener, nprim, ie, nion, nvar_gas, nprim_gas
 #if NFLUID>0
   use hydro_parameters, only: nfluid, irhomf, ivmfx, ivmfy, ivmfz, mfpscal
 #endif
@@ -270,7 +270,7 @@ end subroutine backup_hydro
 !###################################################
 subroutine file_descriptor_hydro(r,filename,write_bkp_file)
   use amr_parameters, only: ndim, flen
-  use hydro_parameters, only: nvar, nener, nprim, ie, nion, nvar_gas,nprim_gas
+  use hydro_parameters, only: nvar, nener, nprim, ie, nion, nvar_gas, nprim_gas, nsmalldust
 #if NFLUID>0
   use hydro_parameters, only: nfluid, irhomf, ivmfx, ivmfy, ivmfz, mfpscal
 #if MFPSCAL>0
@@ -325,7 +325,12 @@ subroutine file_descriptor_hydro(r,filename,write_bkp_file)
 #if NVAR>5+NENER
      ! Passive scalars
      do ivar=6+nener,nvar_gas
-         write(ilun,'("variable #",I2,": density_scalar_",I0)')ivar,ivar-5-nener
+        if(r%ismalldust>0.and.ivar>=r%ismalldust.and.ivar<r%ismalldust+nsmalldust)then
+           ! Hybrid growth: density of each small-dust bin (S)
+           write(ilun,'("variable #",I2,": small_dust_density_",I0)')ivar,ivar-r%ismalldust+1
+        else
+           write(ilun,'("variable #",I2,": density_scalar_",I0)')ivar,ivar-5-nener
+        endif
      end do
 #endif
 #if NFLUID>0
@@ -424,6 +429,10 @@ subroutine file_descriptor_hydro(r,filename,write_bkp_file)
             write(ilun,'("variable #",I2,": x_unused")')ivar
             ivar=ivar+1
           end do
+        else if(r%ismalldust>0.and.ivar+5-ie.ge.r%ismalldust.and.ivar+5-ie.lt.r%ismalldust+nsmalldust)then
+           ! Hybrid growth: dust-to-gas ratio of each small-dust bin (S)
+           write(ilun,'("variable #",I2,": small_dust2gas_",I0)')ivar,ivar+5-ie-r%ismalldust+1
+           ivar=ivar+1
         else
           write(ilun,'("variable #",I2,": scalar_",I0)')ivar,ivar-ie-nener
           ivar=ivar+1
