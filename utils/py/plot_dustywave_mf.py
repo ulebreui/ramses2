@@ -67,7 +67,7 @@ if __name__ == "__main__":
     p = read_nml(a.nml)
     d = a.dir if a.dir > 0 else int(p["dir_dustywave"])
     ax = "xyz"[d-1]
-    info, x, dx, f, nfluid = load(a.out)
+    info, x, dx, f, nfluid, _ = load(a.out)
     ndim = x.shape[0]
     t = info.get("time", np.nan)
     ncell = int(round((x[d-1].max()+0.5*dx.min())/dx.min()))
@@ -101,7 +101,7 @@ if __name__ == "__main__":
         return np.sum((ff["density"]*ff["velocity_"+ax]+ff["fluid_density_1"]*ff["fluid_v_%s_1" % ax])*dxx**ndim)
     ok = True
     if a.ini:
-        _, _, dx0, f0, _ = load(a.ini)
+        _, _, dx0, f0, _, _ = load(a.ini)
         err = abs(momentum(f, dx)-momentum(f0, dx0))/(rg0*p["v0_dustywave"]*L**ndim)
         ok = err <= TOL_MOM
         print("Total momentum along %s: |P-P0|/(rho_g0 v0 V) = %10.3e  (tol %.0e)  %s"
