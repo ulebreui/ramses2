@@ -239,7 +239,7 @@ subroutine output_part(s,p,filename)
         end do
         ivar=ivar+1
         offset=nskip(ivar)-1
-        call pio_write_array(f,xsp,offset)
+        call write_part_column(s,p,f,xsp,offset,ishift)
      end do
   endif
 #endif
