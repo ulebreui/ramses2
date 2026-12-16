@@ -34,9 +34,12 @@ subroutine m_rho_fine(pst,ilevel,rtype)
   ! refinement, and inside their level, they are sorted according to
   ! their grid Hilbert order.
   !------------------------------------------------------------------
+  integer::i
+#ifdef GRAV
   type(multipole_t)::multipole_tot
-  integer::i,input_size
+  integer::input_size
   integer,dimension(1:2)::input_array
+#endif
   associate(r=>pst%s%r,g=>pst%s%g,m=>pst%s%m,p=>pst%s%p,mdl=>pst%s%mdl)
 
   if(m%noct_tot(ilevel)==0)return
@@ -347,11 +350,13 @@ subroutine multipole_split_cells(s,ilevel)
   ! For pure particle runs, this is not necessary and the
   ! routine is not even called.
   !-------------------------------------------------------------------
-  integer::ind,idim,ivar,ioct,icell,igrid
-  real(kind=8)::average
+  integer::ioct,icell,igrid
   integer(kind=8),dimension(0:ndim)::hash_key
-  logical::leaf_cell
   type(msg_realdp)::dummy_realdp
+#ifdef HYDRO
+  real(kind=8)::average
+  integer::ind,ivar
+#endif
 
   associate(r=>s%r,g=>s%g,m=>s%m,mdl=>s%mdl)
 
@@ -396,12 +401,12 @@ subroutine init_flush_multipole(mesh,igrid,hash_key)
   integer::igrid
   integer(kind=8),dimension(0:ndim)::hash_key
 
+#ifdef HYDRO
   integer::ind,ivar
 
   mesh%grid(igrid)%lev=hash_key(0)
   mesh%grid(igrid)%ckey(1:ndim)=hash_key(1:ndim)
 
-#ifdef HYDRO
   do ivar=1,ndim+1
      do ind=1,twotondim
         mesh%unew(ind,ivar,igrid)=0.0
@@ -423,18 +428,18 @@ subroutine pack_flush_multipole(mesh,igrid,msg_size,msg_array)
   integer::msg_size
   integer,dimension(1:msg_size),optional::msg_array
 
+#ifdef HYDRO
   integer::ind,ivar
   type(msg_realdp)::msg
 
-#ifdef HYDRO
   do ivar=1,ndim+1
      do ind=1,twotondim
         msg%realdp(ind,ivar)=mesh%unew(ind,ivar,igrid)
      end do
   end do
-#endif
 
   msg_array=transfer(msg,msg_array)
+#endif
 
 end subroutine pack_flush_multipole
 !################################################################
@@ -451,6 +456,7 @@ subroutine unpack_flush_multipole(mesh,igrid,msg_size,msg_array,hash_key)
   integer,dimension(1:msg_size),optional::msg_array
   integer(kind=8),dimension(0:ndim)::hash_key
 
+#ifdef HYDRO
   integer::ind,ivar
   type(msg_realdp)::msg
 
@@ -458,7 +464,6 @@ subroutine unpack_flush_multipole(mesh,igrid,msg_size,msg_array,hash_key)
   mesh%grid(igrid)%ckey(1:ndim)=hash_key(1:ndim)
   msg=transfer(msg_array,msg)
 
-#ifdef HYDRO
   do ivar=1,ndim+1
      do ind=1,twotondim
         if(mesh%grid(igrid)%refined(ind))then
@@ -590,13 +595,15 @@ subroutine cic_multipole(s,ilevel)
   integer::ilevel
   !
   ! Local variables
+#ifdef HYDRO
   real(kind=8),dimension(1:ndim)::x,dd,dg
   integer,dimension(1:ndim)::ig,id
   real(kind=8),dimension(1:twotondim)::vol
   integer,dimension(1:ndim,1:twotondim)::ckey
   integer(kind=8),dimension(0:ndim)::hash_nbor
   integer::inbor,ioct,ind,idim,icell,igrid
-  real(kind=8)::dx_loc,vol_loc,mmm,mask
+  real(kind=8)::dx_loc,vol_loc,mmm
+  real(kind=8)::mask
   type(msg_twin_realdp)::dummy_twin_realdp
 
   associate(r=>s%r,g=>s%g,m=>s%m,mdl=>s%mdl)
@@ -617,7 +624,6 @@ subroutine cic_multipole(s,ilevel)
      ! Loop over cells
      do ind=1,twotondim
 
-#ifdef HYDRO
         ! Compute pseudo particle mass
         mmm=m%unew(ind,1,ioct)
 
@@ -634,7 +640,7 @@ subroutine cic_multipole(s,ilevel)
               g%multipole%q(idim)=g%multipole%q(idim)+m%unew(ind,idim,ioct)
            end do
         endif
-#endif
+
         ! Rescale particle position at level ilevel
         do idim=1,ndim
            x(idim)=(x(idim)+m%skip(idim))/dx_loc
@@ -671,7 +677,6 @@ subroutine cic_multipole(s,ilevel)
            call get_parent_cell(s,hash_nbor,igrid,icell,flush_cache=.true.,fetch_cache=.false.)
            if(igrid>0)then
               m%rho(icell,igrid)=m%rho(icell,igrid)+mmm*vol(inbor)/vol_loc
-#ifdef HYDRO
               if(r%m_refine(ilevel)>=0)then
                  if(r%ivar_refine>0)then
                     mask=m%uold(ind,r%ivar_refine,ioct)/m%uold(ind,1,ioct)
@@ -682,7 +687,6 @@ subroutine cic_multipole(s,ilevel)
                     m%nref(icell,igrid)=m%nref(icell,igrid)+mmm*vol(inbor)/r%mass_sph
                  endif
               endif
-#endif
            end if
         end do
 #endif
@@ -695,7 +699,7 @@ subroutine cic_multipole(s,ilevel)
   call close_cache(mdl)
 
   end associate
-
+#endif
 end subroutine cic_multipole
 !################################################################
 !################################################################
@@ -838,7 +842,7 @@ subroutine cic_part(s,p,ilevel,rtype)
   integer::ilevel,rtype
   !
   ! Local variables
-  integer,dimension(1:ndim)::ir,il,ix
+  integer,dimension(1:ndim)::ir,il
   real(kind=8)::dx_loc,vol_loc
   real(kind=8),dimension(1:ndim)::x,dr,dl
   real(kind=8),dimension(1:twotondim)::vol
@@ -968,7 +972,7 @@ subroutine tsc_part(s,p,ilevel,rtype)
   integer::ilevel,rtype
   !
   ! Local variables
-  integer,dimension(1:ndim)::ix,cl,cc,cr
+  integer,dimension(1:ndim)::cl,cc,cr
   real(kind=8)::dx_loc,vol_loc,xl,xc,xr
   real(kind=8),dimension(1:ndim)::x,wl,wr,wc
   real(kind=8),dimension(1:threetondim)::vol
@@ -1102,7 +1106,7 @@ subroutine pcs_part(s,p,ilevel,rtype)
   integer::ilevel,rtype
   !
   ! Local variables
-  integer,dimension(1:ndim)::ix,cll,cl,cr,crr
+  integer,dimension(1:ndim)::cll,cl,cr,crr
   real(kind=8)::dx_loc,vol_loc,xll,xl,xr,xrr
   real(kind=8),dimension(1:ndim)::x,wll,wl,wr,wrr
   real(kind=8),dimension(1:fourtondim)::vol
@@ -2141,7 +2145,7 @@ end subroutine r_sort_part
 subroutine sort_part(s,p,ilevel)
   use amr_parameters, only: ndim, twotondim
   use amr_commons, only: oct
-  use ramses_commons, only: ramses_t
+  use ramses_commons, only: ramses_t, sort_hilbert
   use pm_parameters
   use pm_commons, only: part_t
   use nbors_utils
@@ -2169,148 +2173,6 @@ subroutine sort_part(s,p,ilevel)
   end associate
 
 end subroutine sort_part
-!##############################################################################
-!##############################################################################
-!##############################################################################
-!##############################################################################
-recursive subroutine sort_hilbert(r,g,m,p,head_part, tail_part, ix_coarse, cstate_coarse, ilevel, final_level)
-  use amr_parameters, only: ndim, twotondim
-  use amr_commons, only: run_t, global_t, mesh_t
-  use pm_commons, only: part_t
-  use hilbert, only: next_state_diagram_reverse, one_digit_diagram
-  implicit none
-
-  type(run_t),intent(in)::r
-  type(global_t),intent(in)::g
-  type(mesh_t)::m
-  type(part_t)::p
-  integer, intent(in) :: ilevel, final_level
-  integer, intent(in) :: head_part, tail_part
-  integer, dimension(1:ndim), intent(in) :: ix_coarse
-  integer, intent(in) :: cstate_coarse
-
-  ! Description:
-  ! This subroutine sort particles along the Hilbert key at the resolution
-  ! set by final_level. It should be called first with ilevel=levelmin.
-
-  ! Iputs:
-  ! - Head_part and tail_part are head and tail of particle distribution to work on.
-  ! - Array sortp must be initialized with sortp(i)=i between head_part and tail_part.
-  ! - Cartesian key of coarse cell in which these particles are contained.
-  ! - State of the coarse cell for Hilbert ordering
-  ! - Current and final level
-
-  ! Example:
-  ! ix=(/0,0,0/)
-  ! call sort_hilbert(1, npart, ix, 0, 1, nlevelmax)
-  ! will sort all particles according to their Hilbert key at levelmax.
-  ! On output, array sortp is modified.
-
-  ! Local variables
-  integer :: ip, ind_part, idim, ipart, new_ipart
-  integer :: ckey_max, cstate_fine, ind_cart_part, head_fine, tail_fine
-  integer, dimension(1:ndim) :: ix_fine, ix_ref, ix_part
-  integer, dimension(0:twotondim-1,1:ndim) :: ix, ix_child
-  integer, dimension(0:twotondim-1) :: nstate, sdigit, ind, ind_cart, ind_hilbert
-  integer, dimension(0:twotondim-1) :: numb_part, offset
-  real(kind=8) :: ckey_factor
-
-  ! Compute particle position to cartesian key factor
-  ckey_max = 2**ilevel
-  ckey_factor = 2.0**ilevel / r%boxlen
-
-  ! Initial Cartesian offset for fine cells
-  do idim = 1, ndim
-     ix_ref(idim) = ISHFT(ix_coarse(idim),1)
-  end do
-
-  ! Compute the Hilbert index for fine cells
-  do ip = 0, twotondim-1
-     sdigit(ip) = ip
-  end do
-
-  ! Compute lookup index in state diagrams
-  do ip = 0, twotondim-1
-     ind(ip) = cstate_coarse * twotondim + sdigit(ip)
-  end do
-
-  ! Save next state
-  do ip = 0, twotondim-1
-     nstate(ip) = next_state_diagram_reverse(ind(ip))
-  end do
-
-  ! Add one integer key digit each
-  do idim = 1, ndim
-     do ip = 0, twotondim-1
-        ix(ip, idim) = one_digit_diagram(ind(ip), idim)
-     end do
-  end do
-
-  ! Compute Cartesian index for children cells
-  ind_cart = 0
-  do idim = 1, ndim
-     do ip = 0, twotondim-1
-        ix_child(ip, idim) = ix_ref(idim) + ix(ip, idim)
-        ind_cart(ip) = ind_cart(ip) + ix(ip, idim) * 2**(idim-1)
-     end do
-  end do
-
-  ! Compute mapping from Cartesian to Hilbert order
-  ind_hilbert = 0
-  do ip = 0, twotondim-1
-     ind_hilbert(ind_cart(ip))=ip
-  end do
-
-  ! Count particles per children cell
-  numb_part = 0
-  do ipart = head_part, tail_part
-     ind_part = p%sortp(ipart)
-     ind_cart_part = 0
-     do idim = 1,ndim
-        ix_part(idim) = int((p%xp(ind_part,idim)+m%skip(idim))*ckey_factor) - ix_ref(idim)
-        ind_cart_part = ind_cart_part + ix_part(idim) * 2**(idim-1)
-     end do
-     ip = ind_hilbert(ind_cart_part)
-     numb_part(ip) = numb_part(ip) + 1
-  end do
-
-  offset = head_part-1
-  do ip = 1, twotondim-1
-     offset(ip) = offset(ip-1) + numb_part(ip-1)
-  end do
-
-  ! Compute new sortp array
-  numb_part = 0
-  do ipart = head_part, tail_part
-     ind_part = p%sortp(ipart)
-     ind_cart_part = 0
-     do idim = 1,ndim
-        ix_part(idim) = int((p%xp(ind_part,idim)+m%skip(idim))*ckey_factor) - ix_ref(idim)
-        ind_cart_part = ind_cart_part + ix_part(idim) * 2**(idim-1)
-     end do
-     ip = ind_hilbert(ind_cart_part)
-     numb_part(ip) = numb_part(ip) + 1
-     new_ipart = offset(ip) + numb_part(ip)
-     p%workp(new_ipart) = ind_part
-  end do
-  do ipart = head_part,tail_part
-     p%sortp(ipart) = p%workp(ipart)
-  end do
-
-  ! Recursive call
-  if(ilevel < final_level)then
-     do ip = 0, twotondim-1
-        if(numb_part(ip) > 0)then
-           head_fine = offset(ip) + 1
-           tail_fine = offset(ip) + numb_part(ip)
-           ix_fine(1:ndim) = ix_child(ip,1:ndim)
-           cstate_fine = nstate(ip)
-           call sort_hilbert(r,g,m,p,head_fine,tail_fine,ix_fine,cstate_fine,ilevel+1,final_level)
-        endif
-     end do
-  endif
-
-end subroutine sort_hilbert
 !###############################################
 !###############################################
 !###############################################

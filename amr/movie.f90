@@ -19,11 +19,13 @@ subroutine m_output_frame(pst)
   ! the MDL service r_output_frame to compute a per-CPU map for each
   ! enabled variable and writes the reduced result to disk.
 
+#if NDIM > 1
+
   character(len=1)::temp_string
   character(len=5)::istep_str,dummy
   character(len=flen)::moviedir,infofile
   character(len=flen),dimension(0:nvar+2+nrtgrp)::moviefiles
-  integer::ilun,kk,ll,ind_proj,input_size,output_size
+  integer::kk,ll,ind_proj,input_size,output_size
   integer,dimension(:),allocatable::input_array,output_array
   real(kind=8)::delx,dely,delz,timer
   real(kind=8),dimension(:),allocatable::data_frame,dens
@@ -34,7 +36,6 @@ subroutine m_output_frame(pst)
 
   do ind_proj=1,LEN(trim(r%proj_axis))
 
-#if NDIM > 1
      if(r%imov<1)r%imov=1
      if(r%imov>r%imovout)return
 
@@ -180,11 +181,11 @@ subroutine m_output_frame(pst)
         end if
      endif
 
-#endif
-
   enddo
 
   end associate
+
+#endif
 
 end subroutine m_output_frame
 !=======================================================================
@@ -303,22 +304,26 @@ subroutine output_frame(s,ind_proj,ind_var,map_size,map)
   real(kind=8)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
   real(kind=8)::xcen,ycen,zcen
   real(kind=8)::xleft_frame,xright_frame,yleft_frame,yright_frame,zleft_frame,zright_frame
-  real(kind=8)::xleft,xright,yleft,yright,zleft,zright
+  real(kind=8)::xleft,xright,yleft,yright
   real(kind=8)::xxleft,xxright,yyleft,yyright,xxcen,yycen
   real(kind=8)::delx,dely,delz
   real(kind=8)::dx_frame,dy_frame,dx
-  real(kind=8)::dx_cell,dy_cell,dz_cell,dvol,weight,uvar,e
+  real(kind=8)::dx_cell,dy_cell,dvol
+#if NDIM>2
+  real(kind=8)::zleft,zright,dz_cell
+#endif
   logical::ok
   real(kind=8),dimension(1:ndim)::xx
-  real(kind=8)::temp,ekk
-  integer::igrid,idim,ilevel,ip
+#ifdef HYDRO
+  real(kind=8)::temp,ekk,weight,uvar
+#endif
+  integer::igrid,idim,ilevel
   integer::box_xidx,box_yidx,box_zidx
   real(kind=8)::theta_cam,phi_cam,dist_cam,fov_camera
-  real(kind=8)::alpha,beta,pers_corr,timer,timer_end
+  real(kind=8)::pers_corr,timer,timer_end
   real(kind=8)::base_dist,tend_theta_eff,tend_phi_eff,span
-  real(kind=8)::xtmp,ytmp,ztmp
   real(kind=8)::xcentre,ycentre,zcentre,dx_proj
-  real(kind=8)::xpc,ypc,xmap,ymap,zmap
+  real(kind=8)::xpc,ypc
   logical::is_sphere,is_square,is_cube
   logical::is_mean,is_mean_mass,is_mean_dens,is_mean_vol,is_sum,is_min,is_max
   logical::perspective
@@ -695,11 +700,10 @@ subroutine project_point(xx,xcen,ycen,zcen,theta_cam,phi_cam,dist_cam, &
   real(kind=8),intent(out)::xcentre,ycentre,zcentre,pers_corr
   logical,intent(inout)::ok
 
+#if NDIM>2
   real(kind=8)::x1,x2,x3,xtmp,ytmp,ztmp,alpha,beta
 
-  pers_corr=1d0
-
-#if NDIM>2
+  pers_corr = 1d0
   x1 = xx(1)-xcen
   x2 = xx(2)-ycen
   x3 = xx(3)-zcen
@@ -758,6 +762,8 @@ subroutine project_point(xx,xcen,ycen,zcen,theta_cam,phi_cam,dist_cam, &
      zcentre = x3+zcen
   endif
 #elif NDIM>1
+  real(kind=8)::x1,x2,xtmp,ytmp
+  pers_corr = 1d0
   x1 = xx(1)-xcen
   x2 = xx(2)-ycen
   xtmp = cos(theta_cam)*x1+sin(theta_cam)*x2
@@ -765,6 +771,10 @@ subroutine project_point(xx,xcen,ycen,zcen,theta_cam,phi_cam,dist_cam, &
   xcentre = xtmp+xcen
   ycentre = ytmp+ycen
   zcentre = 0d0
+#else
+  ! Not reached: movies are only made for NDIM>1
+  pers_corr = 1d0
+  xcentre = xx(1); ycentre = 0d0; zcentre = 0d0
 #endif
 end subroutine project_point
 !=======================================================================

@@ -245,6 +245,9 @@ subroutine init_refine_restart(s,ilevel,ncpu_file,levelmin_file,nlevelmax_file,n
   use hash
   use hilbert
   use init_refine_basegrid_module, only: check_subgrid
+#ifdef _CUDA
+  use gpu_mpi, only: gpu_halo_check
+#endif
   implicit none
   type(ramses_t)::s
   integer::ilevel,ncpu_file
@@ -254,15 +257,18 @@ subroutine init_refine_restart(s,ilevel,ncpu_file,levelmin_file,nlevelmax_file,n
   integer(kind=8),dimension(1:nhilbert,0:s%g%ncpu)::bound_key_target
 
   ! Local variables
-  integer::icpu,ilun
+  integer::icpu
+#ifdef _CUDA
+  integer::nout
+  character(LEN=64)::what
+#endif
   integer::nbyte=storage_size(1.0_dp)/8
-  integer(kind=8)::iskip_amr=0,iskip_hydro=0,iskip_grav=0,iskip_rt,iskip_cr
-  integer::i,ind,istart,iend,noct_tmp,i1,j1,k1
+  integer(kind=8)::iskip_amr,iskip_hydro,iskip_grav,iskip_rt,iskip_cr
+  integer::i,ind,istart,iend
   integer::igrid,igrid_start,ileft,iright
   integer(kind=8)::nleft,nright
-  character(LEN=flen)::file_params,file_amr,file_hydro,file_grav,file_rt,file_cr
+  character(LEN=flen)::file_amr,file_hydro,file_grav,file_rt,file_cr
   character(LEN=5)::nchar,ncharcpu
-  logical::clean
 
   integer(kind=8),dimension(1:ncpu_file)::noct_cum
   integer(kind=8)::nblock
@@ -280,7 +286,9 @@ subroutine init_refine_restart(s,ilevel,ncpu_file,levelmin_file,nlevelmax_file,n
   real(dp),dimension(1:twotondim,1:nvar)::uold
   real(dp),dimension(1:twotondim,1:nrtvar)::rtuold
   real(dp),dimension(1:twotondim,1:ncruvar)::cruold
+#ifdef MHD
   real(dp),dimension(1:twotondim,1:6)::bold
+#endif
   real(dp),dimension(1:twotondim,1:3)::f
   real(dp),dimension(1:twotondim)::phi
 
@@ -289,6 +297,7 @@ subroutine init_refine_restart(s,ilevel,ncpu_file,levelmin_file,nlevelmax_file,n
   ! Set some constants
   one_key=0
   one_key(1)=1
+  iskip_amr=0; iskip_hydro=0; iskip_grav=0; iskip_rt=0; iskip_cr=0
 
   ! Compute starting grid index at that level
   if(ilevel.EQ.r%levelmin)then
@@ -334,6 +343,10 @@ subroutine init_refine_restart(s,ilevel,ncpu_file,levelmin_file,nlevelmax_file,n
   do icpu=1,g%ncpu
      ntarget_cum(icpu)=int(dble(icpu)*dble(noct_cum(ncpu_file)/nblock)/dble(g%ncpu),kind=8)*nblock
   end do
+#ifdef _CUDA
+  ! On several ranks, each rank reads its own file
+  if(g%ncpu>1)ntarget_cum=noct_cum
+#endif
 
   if(g%myid>1)then
      nleft=ntarget_cum(g%myid-1)
@@ -533,6 +546,19 @@ subroutine init_refine_restart(s,ilevel,ncpu_file,levelmin_file,nlevelmax_file,n
         close(13)
      endif
   end do
+#ifdef _CUDA
+  if(g%ncpu>1)then
+     ! Stop if octs of the file lie outside the domain, and keep its bounds
+     nout=0
+     do igrid=m%head(ilevel),m%tail(ilevel)
+        if(gt_keys(m%domain(ilevel)%b(1:nhilbert,g%myid-1),m%grid(igrid)%hkey).or. &
+             & ge_keys(m%grid(igrid)%hkey,m%domain(ilevel)%b(1:nhilbert,g%myid)))nout=nout+1
+     end do
+     write(what,'(a,i0)')'octs of its file outside its domain at level ',ilevel
+     call gpu_halo_check(s,nout,trim(what))
+     bound_key_target(1:nhilbert,g%myid)=m%domain(ilevel)%b(1:nhilbert,g%myid)
+  endif
+#endif
   m%ifree=m%noct_used+1
 
   ! Check that the level is made of complete blocks

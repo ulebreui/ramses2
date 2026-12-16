@@ -71,10 +71,12 @@ subroutine thermal_feedback(s,p,ilevel,texp_old,msn_loc)
   ! and modify hydro variables unew.
   ! Written by Romain Teyssier (mini-ramses version in June 2023).
   !==================================================================
+#ifdef HYDRO
+#if NDIM==3
   ! Local variables
   integer,dimension(1:ndim)::ckey
   integer(kind=8),dimension(0:ndim)::hash_cell
-  integer::i,ipart,icell,igrid,ind,idim
+  integer::ipart,icell,igrid,idim
   real(kind=8)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
   real(kind=8)::dx_loc,vol_loc,vol_cell
   real(kind=8)::mejecta,dloss,dzloss,zloss,ekinetic,ethermal
@@ -85,8 +87,6 @@ subroutine thermal_feedback(s,p,ilevel,texp_old,msn_loc)
   integer::igrp
 #endif
 
-#ifdef HYDRO
-#if NDIM==3
   associate(r=>s%r,g=>s%g,m=>s%m,mdl=>s%mdl)
 
   ! Conversion factor from user units to cgs units
@@ -250,7 +250,7 @@ recursive subroutine r_mechanical_feedback(pst,input,input_size,output,output_si
   use ramses_commons, only: pst_t
   use mdl_parameters
 #ifdef _CUDA
-  use gpu_runner, only: gpu_mechanical_feedback
+  use gpu_runner, only: gpu_mechanical_feedback, gpu_mechanical_feedback_kimm
 #else
   use feedback_kimm_module, only: mechanical_feedback_kimm
 #endif
@@ -270,7 +270,11 @@ recursive subroutine r_mechanical_feedback(pst,input,input_size,output,output_si
      output%mass=output%mass+next_output%mass
   else
 #ifdef _CUDA
-     call gpu_mechanical_feedback(pst%s,input%ilevel,input%texp_old,output%mass)
+     if(pst%s%r%mechanical_feedback_kimm)then
+        call gpu_mechanical_feedback_kimm(pst%s,input%ilevel,input%texp_old,output%mass)
+     else
+        call gpu_mechanical_feedback(pst%s,input%ilevel,input%texp_old,output%mass)
+     endif
 #else
      if(pst%s%r%mechanical_feedback_kimm)then
         call mechanical_feedback_kimm(pst%s,pst%s%star,input%ilevel,input%texp_old,output%mass)
@@ -309,6 +313,8 @@ subroutine mechanical_feedback(s,p,ilevel,texp_old,msn_loc)
   ! The routine modifies hydro variables unew.
   ! Written by Taysun Kimm (mini-ramses version in June 2023).
   !==================================================================
+#ifdef HYDRO
+#if NDIM==3
   ! Parameters
   ! Number of neighboring cells to deposit mass/momentum/energy
   integer,parameter::nSNnei=48
@@ -332,24 +338,21 @@ subroutine mechanical_feedback(s,p,ilevel,texp_old,msn_loc)
   real(kind=8),dimension(1:3,1:nSNnei)::xSNnei
   real(kind=8),dimension(1:3,1:nSNnei)::vSNnei
   real(kind=8)::f_LOAD,f_CANCEL,f_ESN,f_LOAD_CEN
-  integer,dimension(1:ndim)::ckey,ckey_ref,ckey_nbor
+  integer,dimension(1:ndim)::ckey,ckey_nbor
   integer(kind=8),dimension(0:ndim)::hash_cell,hash_nbor
-  integer::i,j,k,ipart,ind,idim,ivar,ipart_ref
+  integer::i,j,k,ipart,ind,idim,ivar
   integer::igrid,igridn,icell,icelln,igrp
   integer,dimension(1:nSNnei)::igrid_nbor,icell_nbor,level_nbor
-  integer,dimension(1:ndim)::ix
   real(kind=8)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
   real(kind=8)::dx_loc,vol_loc,vol_cell
-  real(kind=8)::mejecta,ekinetic,ethermal
-  real(kind=8)::birth_time,t_sn,e_sn,dold,num_SN,fecrtot
+  real(kind=8)::mejecta
+  real(kind=8)::birth_time,t_sn,e_sn,num_SN,fecrtot
   real(kind=8),dimension(ncrgrp)::e_sn_crs
   real(kind=8),dimension(1:3)::xcen,xnei,vv,p_pt,v_new
   real(kind=8),dimension(1:nvar)::q
   type(msg_large_realdp)::dummy_large_realdp
   logical::ok_level,ok_leaf,ok,ok_face
 
-#ifdef HYDRO
-#if NDIM==3
   associate(r=>s%r,g=>s%g,m=>s%m,mdl=>s%mdl)
 
   ! Mechanical feedback parameters
@@ -401,10 +404,10 @@ subroutine mechanical_feedback(s,p,ilevel,texp_old,msn_loc)
   ! Supernovae progenitor mass in code units
   m_SN=r%M_SNII*2d33/(scale_d*scale_l**3)
 
+  e_SN_crs(:) = 0.0
   if(r%cr) then
       ! Reserve part of the SN energy for cosmic rays
       fecrtot = 0.0
-      e_SN_crs(:) = 0.0
       do igrp=1,ncrgrp
         e_SN_crs(igrp) = e_SN * r%fecr(igrp)
         fecrtot = fecrtot + r%fecr(igrp)
@@ -511,6 +514,7 @@ subroutine mechanical_feedback(s,p,ilevel,texp_old,msn_loc)
      ekk=0.5*d*(u**2+v**2+w**2)
      eth=e-ekk
      T2=eth/d*scale_T2*(r%gamma-1)
+     z=0d0
      if(r%metal)z=m%uold(icell,r%imetal,igrid)/d
 
      ! Collect all neighboring cell from hash table
@@ -567,6 +571,7 @@ subroutine mechanical_feedback(s,p,ilevel,texp_old,msn_loc)
      if(r%metal)m%unew(icell,r%imetal,igrid)=m%unew(icell,r%imetal,igrid)+dzloss-dzloss*f_LOAD-d*z*f_LOAD_CEN
 
      ! Update passive scalars so that they don't change
+     q=0d0
      do ivar=6,nvar
         if(r%metal.and.ivar==r%imetal)cycle
         q(ivar)=m%uold(icell,ivar,igrid)/max(dble(m%uold(icell,1,igrid)),r%smallr)

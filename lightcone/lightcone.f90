@@ -10,7 +10,7 @@ contains
     character(LEN=5) :: nchar
     integer :: dummy(1)
     integer, dimension(1:flen/4) :: input_array
-    character(LEN=flen) :: filedir
+    character(LEN=flen) :: filedir, filename
     real(kind=8) :: z1, z2
 
     associate(r=>pst%s%r, g=>pst%s%g, mdl=>pst%s%mdl)
@@ -26,7 +26,8 @@ contains
     call mdl_mkdir(mdl, filedir)
 
     ! Pass step number instead of full filename
-    input_array = transfer(nchar, input_array)
+    filename = nchar
+    input_array = transfer(filename, input_array)
     call r_output_lightcone(pst, input_array, flen/4, dummy, 0)
 
     end associate
@@ -363,6 +364,9 @@ contains
                       phi = s%m%phi(ind,igrid)
                       accel(:) = s%m%f(ind,:,igrid)
                       dphidt = ( s%m%phi(ind,igrid) - s%m%phi_old(ind,igrid) ) / s%g%dtold(s%r%levelmin)
+#else
+                      ! Not reached: only called when poisson is on
+                      rho = 0d0; phi = 0d0; accel(:) = 0d0; dphidt = 0d0
 #endif
                       call add_to_buffer_grav(buffer, real(position(:), kind=4), real(rho, kind=4), real(phi, kind=4), real(accel(:), kind=4), real(dphidt, kind=4))
 

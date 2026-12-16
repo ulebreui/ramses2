@@ -15,11 +15,14 @@ subroutine poisson_flag(s,ilevel)
   ! some user-defined physical criteria at the level ilevel.
   ! -------------------------------------------------------------------
   real(kind=8)::dx_loc,vol_loc,d_scale,factG,twopi
+  logical::ok
+  integer::igrid,ind
   real(kind=8)::scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2,tempe_max
+#ifdef HYDRO
+  integer::ivar
   real(kind=8),dimension(1:nvar)::uu
   real(kind=8),dimension(1:6)::bb
-  integer::igrid,ind,ivar
-  logical::ok
+#endif
 
   associate(r=>s%r,g=>s%g,m=>s%m)
 
@@ -110,9 +113,11 @@ subroutine jeans_length_refine(r,uu,bb,factG,size_cell,n_jeans,tempe_max,ok)
   real(kind=8)::tempe_max ! Max P/rho in code units (huge if iso_jeans is off)
   logical ::ok
   !
-  integer::irad
   real(kind=8)::lamb_jeans,twopi
   real(kind=8)::dens,tempe,etherm
+#if NENER>0
+  integer::irad
+#endif
 
   twopi=2.0d0*ACOS(-1.0d0)
   ! compute the thermal energy

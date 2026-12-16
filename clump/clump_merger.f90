@@ -24,17 +24,20 @@ subroutine get_peak(s,global_peak_id,local_peak_id,flush_cache,fetch_cache,lock)
   ! This routine implement the cache request for a peak patch
   ! that is in distant MPI memory.
   !-----------------------------------------------------------
-  logical::failed_request
 #ifndef WITHOUTMPI
+  logical::failed_request
   integer,dimension(MPI_STATUS_SIZE)::send_request_status_clump
   integer::info
-#endif
-  integer::i,iskip,ntile_response,icounter,peak_cpu
-  integer::send_request_id_clump,response_id_clump
-  integer(kind=8)::gpid
+  integer::ntile_response,peak_cpu,response_id_clump
+  integer::send_request_id_clump
+  integer::i,iskip,icounter
   integer::lpid
+  integer(kind=8)::gpid
+#endif
 
   associate(g=>s%g,c=>s%c,m=>s%m,mdl=>s%mdl)
+
+  local_peak_id=0
 
 #ifndef WITHOUTMPI
   ! If counter is good, check on incoming messages and perform actions
@@ -608,11 +611,10 @@ subroutine collect_saddle(s)
   !-------------------------------------------------------------------
   type(msg_int4_small_realdp)::dummy_int4_small_realdp
   type(msg_saddle_clump)::dummy_saddle_clump
-  integer::ilevel,icpu,next_level,now_level,icelln,igridn,idim,j,jpeak,k
-  integer::ipart,jpart,ip,i,ipeak,itest,igrid,ind,peak_cen,peak_nbor
-  integer(kind=8),dimension(1:s%g%ncpu)::npeak_cpu,npeak_cpu_all
-  integer,dimension(1:ndim)::ckey,ckey_nbor
-  integer(kind=8),dimension(0:ndim)::hash_cell,hash_nbor
+  integer::ilevel,icelln,igridn,idim,j,k
+  integer::i,ipeak,itest,igrid,ind,peak_cen,peak_nbor
+  integer,dimension(1:ndim)::ckey_nbor
+  integer(kind=8),dimension(0:ndim)::hash_nbor
   real(kind=8)::dens_cen,dens_ave,dens_nbor,x,y,z
   real(kind=8),dimension(1:ndim)::xcen,xnei
   integer,parameter::nSnei=56
@@ -672,6 +674,8 @@ subroutine collect_saddle(s)
      peak_cen = m%flag1(ind,igrid)
 #ifdef GRAV
      dens_cen = m%rho(ind,igrid)
+#else
+     dens_cen = 0d0 ! Not reached: the clump finder needs GRAV
 #endif
      ! Set grid index to null
      icelln=0
@@ -741,6 +745,8 @@ subroutine collect_saddle(s)
            peak_nbor = m%flag1(icelln,igridn)
 #ifdef GRAV
            dens_nbor = m%rho(icelln,igridn)
+#else
+           dens_nbor = 0d0 ! Not reached: the clump finder needs GRAV
 #endif
            ok = peak_cen/=0
            ok = ok .and. peak_nbor/=0
@@ -927,13 +933,12 @@ subroutine merge_clumps(s,action)
 #ifndef WITHOUTMPI
   integer::info
 #endif
-  integer::j,i,ipart,igrid,ind,itest
-  integer::current,nmove,ipeak,jpeak,iter
+  integer::i,igrid,ind,itest
+  integer::nmove,ipeak,jpeak,iter
   integer::nsurvive,nzero,idepth
-  integer::ilev,ilevel
+  integer::ilev
   integer(kind=8)::global_peak_id,merge_to
-  real(kind=8)::value_iij,zero=0,relevance_peak
-  real(kind=8)::d,dx_loc,vol
+  real(kind=8)::relevance_peak
   integer,dimension(1:s%c%npeak_max)::alive,ind_sort
   real(kind=8),dimension(1:s%c%npeak_max)::peakd
   logical::do_merge=.false.
@@ -1362,13 +1367,12 @@ subroutine compute_clump_properties(s,rtype)
   !----------------------------------------------------------------------------
   type(msg_prop_clump)::dummy_prop_clump
   integer(kind=8)::global_peak_id
-  integer::ipart,grid,peak_nr,ilevel,ipeak,plevel,igrid,itest,idim,ind
-  real(kind=8),dimension(1:ndim)::xcell,accel
+  integer::peak_nr,ilevel,ipeak,igrid,itest,ind
+  real(kind=8),dimension(1:ndim)::xcell
   real(kind=8)::dx_loc,tot_mass
   real(kind=8)::zero=0
   real(kind=8)::d=0, vol=0, nref=0, pi
 #ifndef WITHOUTMPI
-  integer::i
   real(kind=8)::tot_mass_tot
 #endif
 
@@ -1797,10 +1801,10 @@ subroutine particle_clump_properties(s,p)
   ! Written by Romain Teyssier (mini-ramses version in June 2024).
   !------------------------------------------------------------------
   type(msg_prop_clump)::dummy_prop_clump
-  integer::i,ipeak,ipart,ind,idim,ibin,ilevel
+  integer::i,ipeak,ipart,idim,ilevel
   integer(kind=8)::global_peak_id
-  integer::halo_nr,peak_nr
-  real(kind=8)::xx,rad,dx_loc,r2,core_radius
+  integer::peak_nr
+  real(kind=8)::dx_loc,r2,core_radius
   real(kind=8),dimension(1:ndim)::xpart
 
   associate(r=>s%r,g=>s%g,m=>s%m,c=>s%c,mdl=>s%mdl)
@@ -2001,11 +2005,11 @@ subroutine particle_potential(s,p)
   ! Written by Romain Teyssier (mini-ramses version in June 2024).
   !------------------------------------------------------------------
   type(msg_mbin_clump)::dummy_mbin_clump
-  integer::i,ipart,ind,idim,ibin,ilevel
+  integer::i,ipart,idim,ibin,ilevel
   integer(kind=8)::global_peak_id
   integer::ipeak
-  real(kind=8)::pi,grav,rad,dist,dr,bound
-  real(kind=8),dimension(1:ndim)::xpart,vpart
+  real(kind=8)::pi,grav,rad,dist,dr
+  real(kind=8),dimension(1:ndim)::xpart
 
   associate(r=>s%r,g=>s%g,m=>s%m,c=>s%c,mdl=>s%mdl)
 
@@ -2122,11 +2126,10 @@ subroutine particle_unbind(s,p)
   ! Written by Romain Teyssier (mini-ramses version in June 2024).
   !------------------------------------------------------------------
   type(msg_unbind_clump)::dummy_unbind_clump
-  integer::i,ipart,ind,idim,ibin,ilevel
+  integer::i,ipart,ilevel
   integer(kind=8)::global_peak_id
   integer::ipeak
-  real(kind=8)::pi,rad,vel,bound
-  real(kind=8),dimension(1:ndim)::xpart,vpart
+  real(kind=8)::pi,rad,bound
 
   associate(r=>s%r,g=>s%g,m=>s%m,c=>s%c,mdl=>s%mdl)
 
@@ -2251,11 +2254,11 @@ subroutine mass_profile(s,p)
   ! Written by Romain Teyssier (mini-ramses version in June 2024).
   !------------------------------------------------------------------
   type(msg_mbin_clump)::dummy_mbin_clump
-  integer::i,ipart,ind,idim,ibin,ilevel
+  integer::i,ipart,idim,ibin
   integer(kind=8)::global_peak_id
-  integer::ipeak,jpeak
+  integer::ipeak
   real(kind=8)::pi,rad,dist,dr
-  real(kind=8),dimension(1:ndim)::xpart,vpart
+  real(kind=8),dimension(1:ndim)::xpart
 
   associate(r=>s%r,g=>s%g,m=>s%m,c=>s%c,mdl=>s%mdl)
 
@@ -2537,13 +2540,11 @@ subroutine particle_peak_id(s,p)
   !-------------------------------------------------------------------
   integer,dimension(1:ndim)::ckey
   integer(kind=8),dimension(0:ndim)::hash_cell
-  integer::i,ipart,icell,igrid,ind,idim,ibin,ilevel
+  integer::ipart,icell,igrid,idim,ilevel
   integer(kind=8)::global_peak_id
-  integer::local_peak_id,ipeak,jpeak,merge_to
-  integer::halo_nr,peak_nr
-  real(kind=8)::dx_loc,rmin,rmax,xx
+  real(kind=8)::dx_loc
   type(msg_int4)::dummy_int4
-  logical::ok_level,ok_leaf
+  logical::ok_level
   integer::no_peak
 
   associate(r=>s%r,g=>s%g,m=>s%m,c=>s%c,mdl=>s%mdl)
@@ -2618,13 +2619,11 @@ subroutine particle_halo_id(s,p)
   !------------------------------------------------------------------
   integer,dimension(1:ndim)::ckey
   integer(kind=8),dimension(0:ndim)::hash_cell
-  integer::i,ipart,icell,igrid,ind,idim,ibin,ilevel
+  integer::ipart,icell,igrid,idim,ilevel
   integer(kind=8)::global_halo_id
-  integer::local_peak_id,ipeak,jpeak,merge_to
-  integer::halo_nr,peak_nr
-  real(kind=8)::dx_loc,rmin,rmax,xx
+  real(kind=8)::dx_loc
   type(msg_int4)::dummy_int4
-  logical::ok_level,ok_leaf
+  logical::ok_level
   integer::no_halo
 
   associate(r=>s%r,g=>s%g,m=>s%m,c=>s%c,mdl=>s%mdl)

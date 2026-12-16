@@ -747,6 +747,12 @@ subroutine riemann_hllc(qleft,qright,fgdnv,params)
   rcl=rl*(ul-SL)
   rcr=rr*(SR-ur)
 
+  ! Degenerate wave fan (sound speed lost against |u|): fall back to HLL
+  if(.not.(rcl>zero.and.rcr>zero))then
+     call riemann_hll(qleft,qright,fgdnv,params)
+     return
+  endif
+
   ! Compute acoustic star state
   ustar   =(rcr*ur   +rcl*ul   +  (Ptotl-Ptotr))/(rcr+rcl)
   Ptotstar=(rcr*Ptotl+rcl*Ptotr+rcl*rcr*(ul-ur))/(rcr+rcl)
@@ -1072,6 +1078,12 @@ SUBROUTINE riemann_hlld(qleft,qright,fgdnv,params)
   ! Compute lagrangian sound speed
   rcl=rl*(ul-SL)
   rcr=rr*(SR-ur)
+
+  ! Degenerate wave fan (fast speed lost against |u|): fall back to HLL
+  if(.not.(rcl>zero.and.rcr>zero))then
+     call riemann_hll_mhd(qleft,qright,fgdnv,params)
+     return
+  endif
 
   ! Compute acoustic star state
   ustar   =(rcr*ur   +rcl*ul   +  (Ptotl-Ptotr))/(rcr+rcl)
@@ -2131,10 +2143,17 @@ subroutine riemann2d_hlld(qLL,qLR,qRL,qRR,E,params)
   ERL=uRL*BRL-vRL*ARL
   ERR=uRR*BRR-vRR*ARR
 
+  rcLLx=rLL*(uLL-SL); rcRLx=rRL*(SR-uRL)
+  rcLRx=rLR*(uLR-SL); rcRRx=rRR*(SR-uRR)
+  rcLLy=rLL*(vLL-SB); rcLRy=rLR*(ST-vLR)
+  rcRLy=rRL*(vRL-SB); rcRRy=rRR*(ST-vRR)
+
   ! Switch to llf and exit
   switch_to_llf=.false.
   if(switch_llf_dmin.gt.0)switch_to_llf=rmin.lt.switch_llf_dmin
   if(switch_llf_pmin.gt.0.and.pmin.lt.switch_llf_pmin)switch_to_llf=.true.
+  ! Degenerate wave fan (fast speed lost against |u|)
+  if(.not.(min(rcLLx,rcLRx,rcRLx,rcRRx)>zero.and.min(rcLLy,rcLRy,rcRLy,rcRRy)>zero))switch_to_llf=.true.
   if(switch_to_llf)then
      E = forth*(ERR+ERL+ELR+ELL)+half*Smax*(qRR(6)-qLL(6))-half*Smax*(qRR(7)-qLL(7))
      return
@@ -2152,11 +2171,6 @@ subroutine riemann2d_hlld(qLL,qLR,qRL,qRR,E,params)
   PtotLR=pLR+half*(ALR*ALR+BLR*BLR+CLR*CLR)
   PtotRL=pRL+half*(ARL*ARL+BRL*BRL+CRL*CRL)
   PtotRR=pRR+half*(ARR*ARR+BRR*BRR+CRR*CRR)
-
-  rcLLx=rLL*(uLL-SL); rcRLx=rRL*(SR-uRL)
-  rcLRx=rLR*(uLR-SL); rcRRx=rRR*(SR-uRR)
-  rcLLy=rLL*(vLL-SB); rcLRy=rLR*(ST-vLR)
-  rcRLy=rRL*(vRL-SB); rcRRy=rRR*(ST-vRR)
 
   ustar=(rcLLx*uLL+rcLRx*uLR+rcRLx*uRL+rcRRx*uRR+(PtotLL-PtotRL+PtotLR-PtotRR))/(rcLLx+rcLRx+rcRLx+rcRRx)
   vstar=(rcLLy*vLL+rcLRy*vLR+rcRLy*vRL+rcRRy*vRR+(PtotLL-PtotLR+PtotRL-PtotRR))/(rcLLy+rcLRy+rcRLy+rcRRy)
@@ -2265,7 +2279,7 @@ subroutine riemann2d_hll_fast(qLL,qLR,qRL,qRR,E,params)
      qtmp(8+irad) = qLL(8+irad)
   end do
 #endif
-  uLL=qtmp(2); call find_speed_fast(qtmp,cLLx,params)
+  uLL=qLL(2); call find_speed_fast(qtmp,cLLx,params)
   qtmp(1)=qLR(1); qtmp(5)=qLR(5); qtmp(8)=qLR(8)
   qtmp(6)=qLR(6); qtmp(7)=qLR(7)
 #if NENER>0
@@ -2273,7 +2287,7 @@ subroutine riemann2d_hll_fast(qLL,qLR,qRL,qRR,E,params)
      qtmp(8+irad) = qLR(8+irad)
   end do
 #endif
-  uLR=qtmp(2); call find_speed_fast(qtmp,cLRx,params)
+  uLR=qLR(2); call find_speed_fast(qtmp,cLRx,params)
   qtmp(1)=qRL(1); qtmp(5)=qRL(5); qtmp(8)=qRL(8)
   qtmp(6)=qRL(6); qtmp(7)=qRL(7)
 #if NENER>0
@@ -2281,7 +2295,7 @@ subroutine riemann2d_hll_fast(qLL,qLR,qRL,qRR,E,params)
      qtmp(8+irad) = qRL(8+irad)
   end do
 #endif
-  uRL=qtmp(2); call find_speed_fast(qtmp,cRLx,params)
+  uRL=qRL(2); call find_speed_fast(qtmp,cRLx,params)
   qtmp(1)=qRR(1); qtmp(5)=qRR(5); qtmp(8)=qRR(8)
   qtmp(6)=qRR(6); qtmp(7)=qRR(7)
 #if NENER>0
@@ -2289,7 +2303,7 @@ subroutine riemann2d_hll_fast(qLL,qLR,qRL,qRR,E,params)
      qtmp(8+irad) = qRR(8+irad)
   end do
 #endif
-  uRR=qtmp(2); call find_speed_fast(qtmp,cRRx,params)
+  uRR=qRR(2); call find_speed_fast(qtmp,cRRx,params)
 
   ! Compute 4 fast magnetosonic velocity relative to y direction
   qtmp(1)=qLL(1); qtmp(5)=qLL(5); qtmp(8)=qLL(8)
@@ -2299,7 +2313,7 @@ subroutine riemann2d_hll_fast(qLL,qLR,qRL,qRR,E,params)
      qtmp(8+irad) = qLL(8+irad)
   end do
 #endif
-  vLL=qtmp(3); call find_speed_fast(qtmp,cLLy,params)
+  vLL=qLL(3); call find_speed_fast(qtmp,cLLy,params)
   qtmp(1)=qLR(1); qtmp(5)=qLR(5); qtmp(8)=qLR(8)
   qtmp(6)=qLR(7); qtmp(7)=qLR(6)
 #if NENER>0
@@ -2307,7 +2321,7 @@ subroutine riemann2d_hll_fast(qLL,qLR,qRL,qRR,E,params)
      qtmp(8+irad) = qLR(8+irad)
   end do
 #endif
-  vLR=qtmp(3); call find_speed_fast(qtmp,cLRy,params)
+  vLR=qLR(3); call find_speed_fast(qtmp,cLRy,params)
   qtmp(1)=qRL(1); qtmp(5)=qRL(5); qtmp(8)=qRL(8)
   qtmp(6)=qRL(7); qtmp(7)=qRL(6)
 #if NENER>0
@@ -2315,7 +2329,7 @@ subroutine riemann2d_hll_fast(qLL,qLR,qRL,qRR,E,params)
      qtmp(8+irad) = qRL(8+irad)
   end do
 #endif
-  vRL=qtmp(3); call find_speed_fast(qtmp,cRLy,params)
+  vRL=qRL(3); call find_speed_fast(qtmp,cRLy,params)
   qtmp(1)=qRR(1); qtmp(5)=qRR(5); qtmp(8)=qRR(8)
   qtmp(6)=qRR(7); qtmp(7)=qRR(6)
 #if NENER>0
@@ -2323,7 +2337,7 @@ subroutine riemann2d_hll_fast(qLL,qLR,qRL,qRR,E,params)
      qtmp(8+irad) = qRR(8+irad)
   end do
 #endif
-  vRR=qtmp(3); call find_speed_fast(qtmp,cRRy,params)
+  vRR=qRR(3); call find_speed_fast(qtmp,cRRy,params)
 
   SL=min(min(uLL,uLR,uRL,uRR)-max(cLLx,cLRx,cRLx,cRRx),zero)
   SR=max(max(uLL,uLR,uRL,uRR)+max(cLLx,cLRx,cRLx,cRRx),zero)
@@ -2361,23 +2375,23 @@ subroutine riemann2d_hll_alfven(qLL,qLR,qRL,qRR,E)
 
   ! Compute 4 Alfven velocity relative to x direction
   qtmp(1)=qLL(1); qtmp(6)=qLL(6)
-  uLL=qtmp(2); call find_speed_alfven(qtmp,cLLx)
+  uLL=qLL(2); call find_speed_alfven(qtmp,cLLx)
   qtmp(1)=qLR(1); qtmp(6)=qLR(6)
-  uLR=qtmp(2); call find_speed_alfven(qtmp,cLRx)
+  uLR=qLR(2); call find_speed_alfven(qtmp,cLRx)
   qtmp(1)=qRL(1); qtmp(6)=qRL(6)
-  uRL=qtmp(2); call find_speed_alfven(qtmp,cRLx)
+  uRL=qRL(2); call find_speed_alfven(qtmp,cRLx)
   qtmp(1)=qRR(1); qtmp(6)=qRR(6)
-  uRR=qtmp(2); call find_speed_alfven(qtmp,cRRx)
+  uRR=qRR(2); call find_speed_alfven(qtmp,cRRx)
 
   ! Compute 4 Alfven relative to y direction
   qtmp(1)=qLL(1); qtmp(6)=qLL(7)
-  vLL=qtmp(3); call find_speed_alfven(qtmp,cLLy)
+  vLL=qLL(3); call find_speed_alfven(qtmp,cLLy)
   qtmp(1)=qLR(1); qtmp(6)=qLR(7)
-  vLR=qtmp(3); call find_speed_alfven(qtmp,cLRy)
+  vLR=qLR(3); call find_speed_alfven(qtmp,cLRy)
   qtmp(1)=qRL(1); qtmp(6)=qRL(7)
-  vRL=qtmp(3); call find_speed_alfven(qtmp,cRLy)
+  vRL=qRL(3); call find_speed_alfven(qtmp,cRLy)
   qtmp(1)=qRR(1); qtmp(6)=qRR(7)
-  vRR=qtmp(3); call find_speed_alfven(qtmp,cRRy)
+  vRR=qRR(3); call find_speed_alfven(qtmp,cRRy)
 
   SL=min(min(uLL,uLR,uRL,uRR)-max(cLLx,cLRx,cRLx,cRRx),zero)
   SR=max(max(uLL,uLR,uRL,uRR)+max(cLLx,cLRx,cRLx,cRRx),zero)

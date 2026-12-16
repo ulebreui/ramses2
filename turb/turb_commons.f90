@@ -220,9 +220,16 @@ subroutine find_conj_pair(i,j,k,ii,jj,kk)
   !=====================================================================================
   subroutine find_unitk(i,j,k,limit,unitk)
     implicit none
-    integer, intent(in)        :: i,j,k,limit
-    integer                    :: ii,jj,kk
+    integer, intent(in) :: i,j,k,limit
     real (kind=8), intent(out) :: unitk(1:NDIM)
+
+    integer :: ii
+#if NDIM>1
+    integer :: jj
+#endif
+#if NDIM>2
+    integer :: kk
+#endif
 
     ii = i
     if (i > limit) ii = i - TURB_GS
@@ -630,9 +637,10 @@ subroutine find_conj_pair(i,j,k,ii,jj,kk)
     real(kind=8), intent(in)  :: power_in(0:TGRID_X,0:TGRID_Y,0:TGRID_Z)
     real(kind=8), intent(out) :: P  ! Normalization constant
 
-    complex(kind=8  )         :: complex_field(1:NDIM,0:TGRID_X,0:TGRID_Y, 0:TGRID_Z)
+    ! Static (save): too large for the stack; called once, at initialisation
+    complex(kind=8  ), save   :: complex_field(1:NDIM,0:TGRID_X,0:TGRID_Y, 0:TGRID_Z)
                                                  ! Complex field to transform
-    real(kind=8)              :: real_field(1:NDIM,0:TGRID_X,0:TGRID_Y, 0:TGRID_Z)
+    real(kind=8), save        :: real_field(1:NDIM,0:TGRID_X,0:TGRID_Y, 0:TGRID_Z)
                                                  ! Result of transforms
     integer                   :: d                ! Dimension counter
 
@@ -833,7 +841,6 @@ subroutine find_conj_pair(i,j,k,ii,jj,kk)
     integer                       :: i
     integer(ILP)                  :: int_array(1:N)
     integer(ILP), parameter       :: randmax = 9223372036854775807_ILP
-    double precision              :: dbl_array(1:N)
 
     do i=1,N
        call kiss64_core(s, int_array(i))

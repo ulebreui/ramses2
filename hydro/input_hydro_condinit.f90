@@ -42,7 +42,8 @@ subroutine input_hydro_condinit(r,g,m,ilevel)
   ! Input magnetic field if MHD is activated.
   ! Finally convert primitive to conservative variables.
   !------------------------------------------------------------
-  integer::igrid,ngrid,ind,idim,nstride,i,ivar,irad
+#ifdef HYDRO
+  integer::igrid,ngrid,ind,idim,nstride,i,ivar
   real(kind=8),dimension(1:nvector,1:ndim)::xx
 #ifdef MHD
   real(kind=8),dimension(1:nvector,1:nvar+3-ndim)::qq
@@ -53,7 +54,6 @@ subroutine input_hydro_condinit(r,g,m,ilevel)
 
   if(m%noct(ilevel)==0)return
 
-#ifdef HYDRO
   ! Mesh size at level ilevel in code units
   dx=r%boxlen/2**ilevel
   ! Loop over grids by vector sweeps
@@ -122,23 +122,30 @@ subroutine input_hydro_vecpot(r,g,m,ilevel)
   !------------------------------------------------------------------------------
   ! Compute magnetic field from vector potential from subroutine vecpotentialinit
   !------------------------------------------------------------------------------
-  integer::igrid,ngrid,ind,i
-  integer::l,nfine,ii,jj,kk
+#ifdef MHD
+#if NDIM>1
+  integer::igrid,ngrid,ind,i,ii,jj
   real(kind=8),dimension(1:nvector,1:ndim)::xll,xrl,xlr,xrr
+  real(kind=8),dimension(1:nvector)::azll,azrl,azlr,azrr
+  real(kind=8)::dx
+#endif
+#if NDIM==3
+  integer::l,nfine,kk
   real(kind=8),dimension(1:nvector)::ax,ay,az
   real(kind=8),dimension(1:nvector)::axll,axrl,axlr,axrr
   real(kind=8),dimension(1:nvector)::ayll,ayrl,aylr,ayrr
-  real(kind=8),dimension(1:nvector)::azll,azrl,azlr,azrr
-  real(kind=8)::dx,dxmin
+  real(kind=8)::dxmin
+#endif
 
   if(m%noct(ilevel)==0)return
 
-#ifdef MHD
 #if NDIM>1
   ! Mesh size at level ilevel in code units
   dx=r%boxlen/2**ilevel
+#if NDIM==3
   dxmin=r%boxlen/2**r%nlevelmax
   nfine=2**(r%nlevelmax-ilevel)
+#endif
   ! Loop over grids by vector sweeps
   do igrid=m%head(ilevel),m%tail(ilevel),nvector
      ngrid=MIN(nvector,m%tail(ilevel)-igrid+1)
@@ -305,17 +312,25 @@ subroutine cons_from_prim(r,g,m,ilevel)
   !--------------------------------------------
   ! Convert primitive to conservative variables
   !--------------------------------------------
-  integer::igrid,ind,idim,i,ivar,irad
+#ifdef HYDRO
+  integer::igrid,ind,idim,i
 #if NFLUID>0
   integer::ifluid
 #endif
   real(kind=8)::rr,vx,vy,vz,pp
+#ifdef MHD
   real(kind=8)::bx,by,bz
+#endif
   real(kind=8)::eint,ekin,emag,erad
+#if NENER>0
+  integer::irad
+#endif
+#if NVAR>5+NENER
+  integer::ivar
+#endif
 
   if(m%noct(ilevel)==0)return
 
-#ifdef HYDRO
   ! Loop over grids
   do igrid=m%head(ilevel),m%tail(ilevel)
      ! Loop over cells
@@ -394,17 +409,25 @@ subroutine prim_from_cons(r,g,m,ilevel)
   !--------------------------------------------
   ! Convert primitive to conservative variables
   !--------------------------------------------
-  integer::igrid,ind,idim,i,ivar,irad
+#ifdef HYDRO
+  integer::igrid,ind,idim,i
 #if NFLUID>0
   integer::ifluid
 #endif
   real(kind=8)::rr,vx,vy,vz,pp
+#ifdef MHD
   real(kind=8)::bx,by,bz
+#endif
   real(kind=8)::eint,ekin,emag,erad,etot
+#if NENER>0
+  integer::irad
+#endif
+#if NVAR>5+NENER
+  integer::ivar
+#endif
 
   if(m%noct(ilevel)==0)return
 
-#ifdef HYDRO
   ! Loop over grids
   do igrid=m%head(ilevel),m%tail(ilevel)
      ! Loop over cells

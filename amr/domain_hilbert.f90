@@ -35,7 +35,7 @@ contains
     class(domain_t),                       intent(in) :: domain
     integer(kind=8), dimension(1:nhilbert), intent(in) :: key
     logical :: in_rank
-    integer :: isub, myid, ncpu
+    integer :: myid, ncpu
     !
     in_rank=.false.
     myid = domain%myid
@@ -53,18 +53,25 @@ contains
   !================================================================
   !================================================================
 
-  function get_rank(domain,key) result(rank)
+  function get_rank(domain,key,linear) result(rank)
     use amr_parameters, only : nhilbert
     implicit none
     class(domain_t),                        intent(inout) :: domain
     integer(kind=8), dimension(1:nhilbert), intent(in) :: key
-    integer :: rank, idom, ncpu
+    logical,                      optional, intent(in) :: linear
+    integer :: rank, ncpu
+    logical :: do_linear
     !
     ncpu = domain%ncpu
+    do_linear=.false.
+    if(present(linear))do_linear=linear
 !    idom = modulo(domain%d2r(idom)-1,ncpu)+1
 !    rank = modulo(domain%d2r(idom)-1,ncpu)+1
-!    rank = get_domain_lin(domain,key)
-    rank = get_domain_bis(domain,key)
+    if(do_linear)then
+       rank = get_domain_lin(domain,key)
+    else
+       rank = get_domain_bis(domain,key)
+    endif
   end function get_rank
 
   !================================================================
@@ -100,7 +107,6 @@ contains
     implicit none
     class(domain_t) :: domain
     integer, intent(in) :: myid, ncpu, n
-    integer :: i
     !
     if (domain%ncpu > 0) call destroy_domain(domain)
     domain%myid = myid
@@ -247,7 +253,7 @@ contains
     integer(kind=8), dimension(1:nhilbert), intent(in) :: key
     integer            :: dom
     !
-    integer            :: idom, myid
+    integer            :: myid
     !
     myid = domain%myid
     !

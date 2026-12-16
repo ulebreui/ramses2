@@ -49,6 +49,7 @@ CUB_SORT_PART = 1
 CUB_SORT_REFINE = 1
 CUB_SCAN_REFINE = 1
 DEBUG = 0
+WARN = 0
 HDF5 = 0
 POSIXIO = 1
 MPIF90 = mpif90
@@ -64,9 +65,16 @@ NION := $(NION)+$(N_NEON_IONS)+$(N_MAGNESIUM_IONS)+$(N_SILICON_IONS)
 NION := $(NION)+$(N_SULFUR_IONS)+$(N_IRON_IONS)
 NION := $(NION)+$(N_HYDROGEN_IONS)+$(N_H2)+$(N_HELIUM_IONS)
 endif
+# DO_CR forces MHD, and MHD forces HYDRO
+ifeq ($(DO_CR),1)
+   override MHD := 1
+endif
+ifeq ($(MHD),1)
+   override HYDRO := 1
+endif
 ifeq ($(DO_CR),1)
    NENER := $(NENER)+$(NCRGRP)
-   DEFINES += -DMHD -DDO_CR -DNCRGRP=$(NCRGRP)
+   DEFINES += -DDO_CR -DNCRGRP=$(NCRGRP)
 endif
 NVARFLU := $(NFLUID)*4+$(NFLUID)*$(MFPSCAL)
 NVAR := $(NHYDRO)+$(NENER)+$(NPSCAL)+$(NMETAL)+$(NION)+$(SMALLDUST)+$(NVARFLU)
@@ -178,6 +186,13 @@ ifeq ($(COMPILER),GNU)
    else
       F90 += -O3
    endif
+   # Compiler warnings. -O2 comes last so that the uninitialized-variable
+   # analysis runs, also with DEBUG=1. Intentional patterns are silenced.
+   ifeq ($(WARN),1)
+      F90 += -O2 -Wall -Wextra -Wcharacter-truncation \
+             -Wno-unused-dummy-argument -Wno-unused-parameter -Wno-conversion \
+             -Wno-compare-reals -Wno-integer-division -Wno-do-subscript -Wno-zerotrip
+   endif
 endif
 #############################################################################
 # Intel compiler
@@ -198,6 +213,10 @@ ifeq ($(COMPILER),INTEL)
       FFLAGS += -fpe0 -ftrapuv -init=zero -init=snan -init=arrays
    else
       F90 += -O3 -diag-disable=10448
+   endif
+   # Compiler warnings (see the GNU block)
+   ifeq ($(WARN),1)
+      F90 += -O2 -warn all -warn nounused
    endif
 endif
 #############################################################################
@@ -355,7 +374,7 @@ MODOBJ += init_neq_chem.o clfind_commons.o turb_commons.o mdl_commons.o mdl.o \
 ifeq ($(COMPILER),NVHPC)
    MODOBJ += cub_module_radix_sort_c.o cub_module_radix_sort_f.o \
       cub_inclusive_scan_c.o cub_inclusive_scan_f.o gpu_utils.o gpu_hydro.o \
-      gpu_cooling.o gpu_star.o gpu_feedback.o gpu_rho.o gpu_mg.o gpu_turb.o gpu_mpi.o gpu_refine.o gpu_flag.o gpu_rt.o gpu_cr.o gpu_runner.o \
+      gpu_cooling.o gpu_star.o gpu_feedback.o gpu_rho.o gpu_mg.o gpu_turb.o gpu_mpi.o gpu_refine.o gpu_flag.o gpu_rt.o gpu_cr.o gpu_feedback_kimm.o gpu_runner.o \
       gpu_neq_cooling.o gpu_clump.o gpu_sink.o gpu_part.o gpu_manager.o
 endif
 ifeq ($(COMPILER),METAL)

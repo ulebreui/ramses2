@@ -24,13 +24,13 @@ subroutine m_dump_all(pst,write_bkp_file)
   logical::write_bkp_file
 
   ! Local variables
-  integer::i,dummy(1)
+  integer::dummy(1)
 #ifdef NOSYSTEM
   integer::ierr
 #endif
   double precision::ttend, ttstart=0.0
   character(LEN=5)::nchar
-  character(LEN=flen)::filename,filedir,filecmd
+  character(LEN=flen)::filename,filedir
   integer,dimension(1:flen/4)::input_array
   type(in_output_poisson_t)::in_output_poisson
 
@@ -455,6 +455,7 @@ subroutine input_params(mdl,r,g,filename,nfile_file,ncpu_file,levelmin_file,nlev
   use mdl_module
   use amr_parameters, only: ndim, nhilbert, flen
   use amr_commons, only: run_t, global_t
+  use constants, only: omegaR_h2
   implicit none
   type(mdl_t)::mdl
   type(run_t)::r
@@ -526,7 +527,12 @@ subroutine input_params(mdl,r,g,filename,nfile_file,ncpu_file,levelmin_file,nlev
   ! Read various constants
   read(ilun)g%const,g%mass_tot_0,g%rho_tot
   read(ilun)g%omega_m,g%omega_l,g%omega_k,g%omega_b,g%h0,g%aexp_ini,g%boxlen_ini
-  g%omega_k=1-g%omega_m-g%omega_l
+  ! Radiation in the expansion of cosmological runs only, as in init_cosmo
+  if(r%cosmo)then
+     g%omega_k=1-g%omega_m-g%omega_l-omegaR_h2/(g%h0/100.d0)**2
+  else
+     g%omega_k=1-g%omega_m-g%omega_l
+  endif
   read(ilun)g%aexp,g%texp,g%hexp
   read(ilun)g%aexp_old,g%epot_tot_int,g%epot_tot_old
   read(ilun)mass_sph_file
@@ -608,8 +614,8 @@ end subroutine r_output_amr
 !#########################################################################
 !#########################################################################
 subroutine output_amr(s,filename)
-  use amr_parameters, only: ndim,flen,twotondim,nbuf_io
-  use ramses_commons, only: ramses_t,open_file,close_file
+  use amr_parameters, only: ndim,flen,twotondim,nbuf_io,nhilbert
+  use ramses_commons, only: ramses_t,open_file,close_file,hilbert_index_records,write_hilbert_index
   use posix_io, only: pio_t,pio_open,pio_write,pio_close
   use iso_c_binding, only: c_loc
   use mdl_module
@@ -624,6 +630,10 @@ subroutine output_amr(s,filename)
   integer(kind=8)::offset,nbyte
   integer(kind=4),allocatable,dimension(:,:),target::ibuf
   type(pio_t)::f
+  integer(kind=8)::k
+  integer(kind=8),dimension(s%r%levelmin:s%r%nlevelmax)::noct
+  integer(kind=8),allocatable,dimension(:,:)::hrec
+  character(LEN=flen)::fileidx
 
   associate(r=>s%r,g=>s%g,m=>s%m)
 
@@ -658,6 +668,18 @@ subroutine output_amr(s,filename)
   call close_file(s,filename,nskip,ilun)
 
   deallocate(ibuf)
+
+  ! Write the Hilbert index of the oct-based files (amr, hydro, grav, rt, cr)
+  if(r%output_sort=='hilbert')then
+     noct=int(m%noct(r%levelmin:r%nlevelmax),kind=8)
+     call hilbert_index_records(s,noct,hrec)
+     do k=1,size(hrec,2)
+        hrec(5:4+nhilbert,k)=m%grid(m%head(hrec(1,k))+hrec(2,k)-1)%hkey
+     end do
+     fileidx=TRIM(filename)//'hilbert'
+     call write_hilbert_index(s,fileidx,hrec)
+     deallocate(hrec)
+  endif
 
   end associate
 

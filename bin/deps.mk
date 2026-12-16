@@ -86,7 +86,7 @@ init_refine_basegrid.o: amr_parameters.o color_module.o flag_utils.o hash.o hilb
 init_refine_ramses.o: amr_parameters.o hash.o hilbert.o hydro_parameters.o init_refine_basegrid.o input_hydro_condinit.o load_balance.o mdl.o mdl_commons.o output_amr.o ramses_commons.o read_params.o
 init_refine_restart.o: amr_parameters.o cr_parameters.o hash.o hilbert.o hydro_parameters.o init_refine_basegrid.o load_balance.o mdl.o mdl_commons.o output_amr.o output_rt.o ramses_commons.o read_params.o rt_parameters.o
 init_rt.o: amr_commons.o amr_parameters.o mdl.o mdl_commons.o ramses_commons.o
-init_time.o: amr_commons.o amr_parameters.o cooling_module.o coolrates_module.o cr_init_flow_fine.o gadgetreadfile.o init_cooling.o init_neq_chem.o mdl.o mdl_commons.o nimhd_ionisation.o ramses_commons.o rt_spectra.o
+init_time.o: amr_commons.o amr_parameters.o constants.o cooling_module.o coolrates_module.o cr_init_flow_fine.o gadgetreadfile.o init_cooling.o init_neq_chem.o mdl.o mdl_commons.o nimhd_ionisation.o ramses_commons.o rt_spectra.o
 init_xion.o: amr_commons.o amr_parameters.o constants.o cooling_module.o coolrates_module.o hydro_parameters.o mdl.o mdl_commons.o ramses_commons.o upload.o
 input_hydro_condinit.o: amr_commons.o amr_parameters.o hydro_parameters.o mdl.o mdl_commons.o ramses_commons.o
 input_hydro_gadget.o: amr_parameters.o boundaries.o cache.o cache_commons.o godunov_fine.o hydro_parameters.o input_hydro_condinit.o marshal.o mdl.o mdl_commons.o nbors_utils.o ramses_commons.o
@@ -107,7 +107,7 @@ lightcone_buffer.o: amr_parameters.o
 lightcone_io.o: amr_parameters.o lightcone_buffer.o ramses_commons.o
 lightcone_test.o: lightcone_io.o lightcone_utils.o ramses_commons.o
 lightcone_utils.o: amr_commons.o
-load_balance.o: amr_commons.o amr_parameters.o cache.o cache_commons.o cr_parameters.o domain_hilbert.o hash.o hilbert.o hydro_parameters.o init_refine_basegrid.o marshal.o mdl.o mdl_commons.o nbors_utils.o oct_commons.o pm_commons.o pm_parameters.o ramses_commons.o rho_fine.o rt_parameters.o
+load_balance.o: amr_commons.o amr_parameters.o cache.o cache_commons.o cr_parameters.o domain_hilbert.o hash.o hilbert.o hydro_parameters.o init_refine_basegrid.o marshal.o mdl.o mdl_commons.o nbors_utils.o oct_commons.o pm_commons.o pm_parameters.o ramses_commons.o rt_parameters.o
 marshal.o: amr_commons.o amr_parameters.o cache_commons.o cr_parameters.o hydro_parameters.o rt_parameters.o
 mdl.o: amr_commons.o amr_parameters.o clfind_commons.o mdl_commons.o
 mf_godunov_utils.o: amr_commons.o amr_parameters.o hydro_parameters.o
@@ -119,22 +119,22 @@ move_fine.o: amr_commons.o amr_parameters.o boundaries.o cache.o cache_commons.o
 movie.o: amr_commons.o amr_parameters.o hilbert.o hydro_parameters.o mdl.o mdl_commons.o output_amr.o pm_commons.o ramses_commons.o rt_parameters.o
 multifluid_drag.o: amr_commons.o amr_parameters.o hydro_parameters.o mdl.o mdl_commons.o mf_growth_utils.o ramses_commons.o
 nbors_utils.o: amr_commons.o amr_parameters.o boundaries.o cache_commons.o hash.o hilbert.o hydro_parameters.o mdl.o ramses_commons.o
-neq_cooling_module.o: amr_commons.o amr_parameters.o constants.o coolrates_module.o hydro_parameters.o photoionization_UVB_module.o rt_parameters.o
+neq_cooling_module.o: amr_commons.o amr_parameters.o constants.o coolrates_module.o hydro_parameters.o rt_parameters.o
 newdt_fine.o: amr_commons.o amr_parameters.o constants.o courant_fine.o cr_init_flow_fine.o mdl.o mdl_commons.o pm_commons.o pm_parameters.o ramses_commons.o
 nimhd_ambipolar.o: nimhd_ionisation.o
 oct_commons.o: amr_parameters.o
-output_amr.o: amr_commons.o amr_parameters.o cooling_module.o gadgetreadfile.o hydro_commons.o mdl.o mdl_commons.o output_cr.o output_hydro.o output_part.o output_poisson.o output_rt.o pm_commons.o posix_io.o ramses_commons.o rt_spectra.o turb_commons.o
-output_clump.o: amr_commons.o amr_parameters.o clfind_commons.o clump_merger.o mdl.o mdl_commons.o pm_commons.o posix_io.o ramses_commons.o
+output_amr.o: amr_commons.o amr_parameters.o constants.o cooling_module.o gadgetreadfile.o hydro_commons.o mdl.o mdl_commons.o output_cr.o output_hydro.o output_part.o output_poisson.o output_rt.o pm_commons.o posix_io.o ramses_commons.o rt_spectra.o turb_commons.o
+output_clump.o: amr_commons.o amr_parameters.o clfind_commons.o clump_merger.o mdl.o mdl_commons.o output_part.o pm_commons.o posix_io.o ramses_commons.o
 output_cr.o: amr_commons.o amr_parameters.o constants.o cr_parameters.o mdl.o mdl_commons.o posix_io.o ramses_commons.o
 output_hydro.o: amr_commons.o amr_parameters.o hydro_parameters.o mdl.o mdl_commons.o posix_io.o ramses_commons.o
-output_part.o: amr_commons.o amr_parameters.o mdl.o mdl_commons.o pm_commons.o posix_io.o ramses_commons.o
+output_part.o: amr_commons.o amr_parameters.o hilbert.o mdl.o mdl_commons.o pm_commons.o posix_io.o ramses_commons.o
 output_poisson.o: amr_commons.o amr_parameters.o hydro_parameters.o mdl.o mdl_commons.o posix_io.o ramses_commons.o
 output_rt.o: amr_commons.o amr_parameters.o constants.o hydro_parameters.o mdl.o mdl_commons.o posix_io.o ramses_commons.o rt_parameters.o
 phi_fine_cg.o: multigrid_fine_coarse.o
 pm_commons.o: amr_parameters.o
 poisson_flag.o: amr_commons.o amr_parameters.o hash.o hydro_parameters.o ramses_commons.o
 posix_io.o: amr_parameters.o
-ramses_commons.o: amr_commons.o amr_parameters.o clfind_commons.o cooling_module.o coolrates_module.o cr_parameters.o hydro_parameters.o mdl.o mdl_commons.o nimhd_ionisation.o pm_commons.o rt_parameters.o rt_spectra.o turb_commons.o
+ramses_commons.o: amr_commons.o amr_parameters.o clfind_commons.o cooling_module.o coolrates_module.o cr_parameters.o hilbert.o hydro_parameters.o mdl.o mdl_commons.o nimhd_ionisation.o pm_commons.o rt_parameters.o rt_spectra.o turb_commons.o
 read_cr_params.o: amr_parameters.o constants.o cr_parameters.o hydro_parameters.o mdl.o movie.o ramses_commons.o
 read_params.o: amr_commons.o amr_parameters.o color_module.o constants.o core_params.o cr_parameters.o hilbert.o hydro_parameters.o mdl.o mdl_commons.o movie.o ramses_commons.o read_cr_params.o read_rt_params.o rt_parameters.o
 read_rt_params.o: amr_parameters.o constants.o hydro_parameters.o mdl.o movie.o ramses_commons.o rt_parameters.o
@@ -183,7 +183,7 @@ umuscl_casse.o: amr_commons.o amr_parameters.o hydro_parameters.o
 units.o: amr_commons.o amr_parameters.o constants.o
 update_time.o: amr_parameters.o color_module.o cr_init_flow_fine.o hash.o mdl.o mdl_commons.o ramses_commons.o rt_init_flow_fine.o turb_update.o
 upload.o: amr_commons.o amr_parameters.o cache.o cache_commons.o hydro_parameters.o mdl.o mdl_commons.o nbors_utils.o ramses_commons.o
-vecpotentialinit.o: amr_commons.o amr_parameters.o constants.o
+vecpotentialinit.o: amr_commons.o amr_parameters.o condinit.o constants.o hydro_parameters.o
 write_gitinfo.o: amr_parameters.o
 write_screen.o: amr_commons.o amr_parameters.o color_module.o hydro_parameters.o
 
@@ -239,19 +239,21 @@ feedback.o: gpu_runner.o
 flag_utils.o: gpu_runner.o
 force_fine.o: gpu_runner.o
 godunov_fine.o: gpu_runner.o
+gpu_cell.o: gpu_utils.o
 gpu_clump.o: amr_parameters.o constants.o gpu_part.o gpu_runner.o gpu_utils.o hydro_parameters.o oct_commons.o pm_commons.o ramses_commons.o
 gpu_cooling.o: amr_parameters.o cooling_module.o hydro_parameters.o oct_commons.o
 gpu_core.o: amr_parameters.o constants.o cub_module_radix_sort_f.o gpu_feedback.o gpu_runner.o gpu_sink.o gpu_utils.o hydro_parameters.o ramses_commons.o
 gpu_core_merger.o: amr_parameters.o constants.o cub_inclusive_scan_f.o cub_module_radix_sort_f.o gpu_feedback.o gpu_runner.o gpu_utils.o ramses_commons.o
 gpu_core_star.o: amr_parameters.o constants.o core_sf_support.o gpu_runner.o gpu_utils.o ramses_commons.o star_formation_common.o
-gpu_cr.o: amr_parameters.o cr_parameters.o gpu_utils.o hydro_parameters.o oct_commons.o rt_parameters.o
-gpu_feedback.o: amr_parameters.o gpu_utils.o hydro_parameters.o oct_commons.o
+gpu_cr.o: amr_parameters.o cr_parameters.o gpu_hydro.o gpu_utils.o hydro_parameters.o oct_commons.o rt_parameters.o
+gpu_feedback.o: amr_parameters.o cr_parameters.o gpu_utils.o hydro_parameters.o oct_commons.o
+gpu_feedback_kimm.o: amr_parameters.o cr_parameters.o gpu_utils.o hydro_parameters.o oct_commons.o
 gpu_flag.o: amr_parameters.o gpu_feedback.o gpu_utils.o hydro_parameters.o oct_commons.o
 gpu_hilbert.o: amr_parameters.o hilbert.o
 gpu_hydro.o: amr_parameters.o gpu_utils.o hydro_parameters.o oct_commons.o turb_commons.o
 gpu_manager.o: amr_parameters.o cr_parameters.o gpu_refine.o gpu_runner.o gpu_utils.o hydro_parameters.o mdl.o mdl_commons.o ramses_commons.o rt_parameters.o turb_commons.o
 gpu_mg.o: amr_parameters.o gpu_utils.o hydro_parameters.o oct_commons.o
-gpu_mpi.o: amr_parameters.o mdl.o oct_commons.o ramses_commons.o
+gpu_mpi.o: amr_parameters.o cub_inclusive_scan_f.o gpu_utils.o mdl.o oct_commons.o ramses_commons.o
 gpu_nbor.o: amr_parameters.o gpu_utils.o oct_commons.o
 gpu_neq_cooling.o: amr_commons.o amr_parameters.o constants.o coolrates_module.o gpu_runner.o gpu_utils.o hydro_parameters.o oct_commons.o ramses_commons.o rt_parameters.o
 gpu_part.o: amr_parameters.o cub_module_radix_sort_f.o gpu_refine.o gpu_runner.o gpu_sink.o gpu_utils.o oct_commons.o ramses_commons.o
@@ -259,7 +261,7 @@ gpu_phew.o: amr_parameters.o constants.o cub_module_radix_sort_f.o gpu_clump.o g
 gpu_refine.o: amr_parameters.o cr_parameters.o gpu_utils.o hydro_parameters.o oct_commons.o rt_parameters.o
 gpu_rho.o: amr_parameters.o gpu_utils.o hydro_parameters.o oct_commons.o
 gpu_rt.o: amr_parameters.o constants.o gpu_hydro.o gpu_utils.o hydro_parameters.o oct_commons.o rt_parameters.o
-gpu_runner.o: amr_parameters.o cache.o cache_commons.o constants.o cr_parameters.o cub_inclusive_scan_f.o cub_module_radix_sort_f.o gpu_cooling.o gpu_cr.o gpu_feedback.o gpu_flag.o gpu_hydro.o gpu_mg.o gpu_mpi.o gpu_refine.o gpu_rho.o gpu_rt.o gpu_star.o gpu_turb.o gpu_utils.o hydro_parameters.o mdl.o oct_commons.o ramses_commons.o rt_parameters.o turb_commons.o
+gpu_runner.o: amr_parameters.o cache.o cache_commons.o constants.o cr_parameters.o cub_inclusive_scan_f.o cub_module_radix_sort_f.o gpu_cooling.o gpu_cr.o gpu_feedback.o gpu_feedback_kimm.o gpu_flag.o gpu_hydro.o gpu_mg.o gpu_mpi.o gpu_refine.o gpu_rho.o gpu_rt.o gpu_star.o gpu_turb.o gpu_utils.o hydro_parameters.o mdl.o oct_commons.o ramses_commons.o rt_parameters.o turb_commons.o
 gpu_scan.o: amr_parameters.o
 gpu_sink.o: amr_parameters.o constants.o gpu_feedback.o gpu_runner.o gpu_utils.o hydro_parameters.o oct_commons.o ramses_commons.o
 gpu_star.o: amr_parameters.o gpu_utils.o hydro_parameters.o oct_commons.o
@@ -267,6 +269,8 @@ gpu_turb.o: amr_parameters.o hydro_parameters.o oct_commons.o turb_commons.o
 gpu_utils.o: amr_parameters.o oct_commons.o
 init_amr.o: gpu_clump.o gpu_manager.o gpu_runner.o
 init_part.o: gpu_manager.o gpu_phew.o
+init_refine_ramses.o: gpu_mpi.o
+init_refine_restart.o: gpu_mpi.o
 interpol_phi.o: gpu_runner.o
 move_fine.o: gpu_part.o
 multigrid_fine_coarse.o: gpu_runner.o
@@ -308,6 +312,7 @@ endif
 
 ifeq ($(DO_RT),0)
 init_neq_chem.o: photoionization_UVB_module.o
+neq_cooling_module.o: photoionization_UVB_module.o
 endif
 
 ifeq ($(DO_RT),1)
@@ -316,10 +321,10 @@ endif
 
 ifeq ($(DO_RTZ),0)
 cooling_fine.o: neq_cooling_module.o
-init_neq_chem.o: neq_cooling_module.o
+init_neq_chem.o: constants.o neq_cooling_module.o
 init_xion.o: amr_commons.o amr_parameters.o hydro_parameters.o neq_cooling_module.o ramses_commons.o rt_parameters.o
 refine_utils.o: init_xion.o
-rt_init_flow_fine.o: neq_cooling_module.o
+rt_init_flow_fine.o: constants.o neq_cooling_module.o
 endif
 
 ifeq ($(DO_RTZ),1)
@@ -351,6 +356,10 @@ rho_fine.o: amr_commons.o amr_parameters.o cache_commons.o hydro_parameters.o md
 sink_formation.o: rho_fine.o
 task_manager.o: force_fine.o multigrid_fine_coarse.o multigrid_fine_commons.o phi_fine_cg.o rho_fine.o
 tree_formation.o: rho_fine.o
+endif
+
+ifeq ($(HYDRO),1)
+core_formation.o: amr_commons.o amr_parameters.o
 endif
 
 ifeq ($(MHD),1)

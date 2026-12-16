@@ -18,7 +18,7 @@
 MODULE spectrum_integrator_module
 !_________________________________________________________________________
   use amr_commons, only: run_t
-  use constants, only: c_cgs, eV2erg, hplanck
+  use constants, only: c_cgs, eV2erg, hplanck, ionEv_HII, ionEv_HeII, ionEv_HeIII
   use cross_sections_module, only: getCrosssection_rtz
   implicit none
 
@@ -80,6 +80,8 @@ FUNCTION integrateSpectrum(run, X, Y, N, e0, e1, species, ion, func)
   enddo                           !   X(i) is now the first entry .gt. la0
   ! Interpolate to value at la0
   yy(i-1) = Y(i-1) + (xx(i-1)-X(i-1))*(Y(i)-Y(i-1))/(X(i)-X(i-1))
+  ! The spectrum breaks at an ionization edge: take the nearest value inside
+  if(ionizationEdge(e1) .and. X(i-1).lt.la0 .and. X(i).lt.la1) yy(i-1) = Y(i)
   f(i-1) = func(run, xx(i-1), photonEnergy(xx(i-1),emin,emax), yy(i-1), species, ion)
   do while ( i.lt.N .and. X(i).le.la1 )              ! Now within interval
      xx(i) = X(i) ; yy(i) = Y(i)
@@ -88,6 +90,8 @@ FUNCTION integrateSpectrum(run, X, Y, N, e0, e1, species, ion, func)
   enddo                          ! i=N or X(i) is the first entry .gt. la1
   xx(i:) = la1                   !             Interpolate to value at la1
   yy(i) = Y(i-1) + (xx(i)-X(i-1))*(Y(i)-Y(i-1))/(X(i)-X(i-1))
+  ! The same at la1
+  if(ionizationEdge(e0) .and. X(i).gt.la1 .and. X(i-1).gt.la0) yy(i) = Y(i-1)
   f(i) = func(run, xx(i), photonEnergy(xx(i),emin,emax), yy(i), species, ion)
   integrateSpectrum = trapz1(xx,f,i)
   deallocate(xx) ; deallocate(yy) ; deallocate(f)
@@ -102,6 +106,17 @@ FUNCTION photonEnergy(lambda, emin, emax)
   !-------------------------------------------------------------------------
   photonEnergy = min(max(hplanck * c_cgs/(lambda*1d-8) / eV2erg, emin), emax)
 END FUNCTION photonEnergy
+
+!*************************************************************************
+FUNCTION ionizationEdge(e)
+
+  ! Whether e [eV] is the ionization energy of HI, HeI or HeII
+  !-------------------------------------------------------------------------
+  real(kind=8) :: e
+  logical :: ionizationEdge
+  !-------------------------------------------------------------------------
+  ionizationEdge = e.eq.ionEv_HII .or. e.eq.ionEv_HeII .or. e.eq.ionEv_HeIII
+END FUNCTION ionizationEdge
 
 !*************************************************************************
 ! FUNCTIONS FOR USE WITH integrateSpectrum:
@@ -320,15 +335,17 @@ SUBROUTINE init_SED_table(r, g, SED)
   real(kind=8),allocatable::ages(:), Zs(:), Ls(:), rebAges(:)
   real(kind=8),allocatable::SEDs(:,:,:)           ! SEDs f(lambda,age,met)
   real(kind=8),allocatable::tbl(:,:,:), reb_tbl(:,:,:)
-  integer::i,ia,iz,ip,ii,jj,dum,counter
+  integer::i,ia,iz,ip,ii,dum
   character(len=128)::fZs, fAges, fSEDs                        ! Filenames
   logical::ok,okAge,okZ
   real(kind=8)::dlgA, pL0, pL1, tmp
   integer::locid,ncpu2
-  integer::nv
   integer,parameter::tag=1132
-
-! set nv to the correct value depending on whether we are using rtz or not
+  integer::nv
+#ifdef DO_RTZ
+  integer::jj,counter
+#endif
+  ! set nv to the correct value depending on whether we are using rtz or not
 #ifdef DO_RTZ
   nv=3+2
   do i=1,n_elements
@@ -528,7 +545,7 @@ SUBROUTINE update_SED_group_props(r, g, SED, p)
   type(global_t) :: g
   type(sed_table_t) :: SED
   !-------------------------------------------------------------------------
-  integer :: i, ip, ii, jj, counter
+  integer :: i, ip, ii
 #ifndef WITHOUTMPI
   integer::info
 #endif
@@ -537,6 +554,7 @@ SUBROUTINE update_SED_group_props(r, g, SED, p)
   real(kind=8), dimension(1:nrtgrp) :: sum_L_cpu, sum_L_all
   real(kind=8), dimension(1:nrtgrp) :: sum_egy_cpu, sum_egy_all
 #ifdef DO_RTZ
+  integer :: jj, counter
   real(kind=8), dimension(1:nrtgrp,1:27,1:27) :: csn_star, cse_star
   real(kind=8), dimension(1:nrtgrp,1:27,1:27) :: sum_csn_cpu, sum_csn_all
   real(kind=8), dimension(1:nrtgrp,1:27,1:27) :: sum_cse_cpu, sum_cse_all
@@ -928,7 +946,10 @@ SUBROUTINE write_SED_table(SED, filedir)
   character(len=*) :: filedir
   !-------------------------------------------------------------------------
   character(len=len(filedir)+16) :: filename
-  integer :: ip, i, j, k, nv
+  integer :: ip, i, j, k
+#ifdef DO_RTZ
+  integer :: nv
+#endif
   !-------------------------------------------------------------------------
 
 #ifdef DO_RTZ
@@ -1098,7 +1119,7 @@ SUBROUTINE initialize_cross_sections_from_blackbody(r, T, group_L0, group_L1, gr
   logical, intent(in):: isH2_rtz
   real(kind=8), intent(inout):: group_csn(nrtgrp,1:27,1:27), group_cse(nrtgrp,1:27,1:27)
   real(kind=8), intent(in):: group_L0(nrtgrp), group_L1(nrtgrp)
-  real(kind=8):: lambda_min, lambda_max, delta_lambda, tmp
+  real(kind=8):: lambda_min, lambda_max, delta_lambda
   real(kind=8):: X(1000), Y(1000)
   integer:: ip, ii, jj
 

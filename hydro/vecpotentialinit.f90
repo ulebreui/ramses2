@@ -58,7 +58,7 @@ subroutine vecpotentialinit(r,g,x,A,idim,nn)
   real(kind=8)::xjump
 #endif
 #if INIT==CURRENTSHEET
-  real(kind=8)::B0, pi, xx, yy, tt
+  real(kind=8)::B0, pi, xx, yy
 #else
   do i = 1,nn
      A(i)=0.0

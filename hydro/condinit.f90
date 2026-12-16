@@ -57,8 +57,11 @@ subroutine condinit(r,g,x,q,dx,nn)
 #define DUSTYWAVE_MF 16
 #define SETTLING_MF 17
 
-  integer::i
-  real(kind=8)::xx,yy,zz,rr,theta,pi,xcenter,ttmin,ttmax
+  real(kind=8)::pi
+#ifdef DO_CR
+  integer::icr
+  real(kind=8)::xcr,ycr,zcr,rcr,theta,xcenter,ttmin,ttmax
+#endif
 #if NFLUID>0 && MFPSCAL>0
   integer::ifluid_s
   real(kind=8)::sl_mf,st_mf,sd_mf,sv_mf,snH_mf,sT2_mf
@@ -66,37 +69,48 @@ subroutine condinit(r,g,x,q,dx,nn)
 #if SMALLDUST>0
   integer::ismall_s
 #endif
+
 #if INIT==CPAW
+  integer::i
   real(kind=8)::ss
 #endif
 #if INIT==COEUR
+  integer::i
   real(kind=8)::r2,rx,ry,rz,d,p,vx,vy,vz,r_trunc,r2_trunc,c2
   real(kind=8)::omega_code,AU,Msol,M,sigma,r_min,r2_min,omega_const,r_vortex,invr2_vortex
   real(kind=8)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v,scale_m
 #elif INIT==INSTA
-  integer::id,iu,iv,iw,ip,ix,iy
+  integer::i,id,iu,iv,iw,ip,ix,iy
   real(kind=8)::x0,lambday,ky,lambdaz,kz,rho1,rho2,p0,v0,v1,v2
 #elif INIT==DOUBLEMACH
-  integer::id,iu,iv,iw,ip
+  integer::i,id,iu,iv,iw,ip
   real(kind=8)::xp
 #elif INIT==OT
+  integer::i
   real(kind=8)::xc,yc
 #elif INIT==PONO
-  real(kind=8)::vx,vy,vz,tt,omega,R0,twopi
+  integer::i
+  real(kind=8)::xx,yy,rr,vx,vy,vz,tt,omega,R0,twopi
 #elif INIT==ABC
-  real(kind=8)::vx,vy,vz,A0,twopi
+  integer::i
+  real(kind=8)::xx,yy,zz,vx,vy,vz,A0,twopi
 #elif INIT==CURRENTSHEET
+  integer::i
   real(kind=8)::xc,yc,beta,v0
 #elif INIT==RTZEQM
-  real(kind=8)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v,scale_m
+  integer::i
+  real(kind=8)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
 #elif INIT==PANCAKE
+  integer::i
   real(kind=8)::del_ini,T2_ini
-  real(kind=8)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v,scale_m
+  real(kind=8)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
 #elif INIT==ALFVENWAVE
+  integer::i
   real(kind=8)::del_ini
-  real(kind=8)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v,scale_m
+  real(kind=8)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
 #elif INIT==COLLAPSE
-  real(kind=8)::x0,y0,z0,rc,rs,phi
+  integer::i
+  real(kind=8)::x0,y0,z0,rc,rs,phi,xx,yy,zz
   real(kind=8)::r0,d0,p0,omega0,B0,mass_c_cu,scale_m
   real(kind=8)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
   real(kind=8),parameter::delta_rho=0.1d0             ! m=2 density perturbation amplitude
@@ -109,7 +123,8 @@ subroutine condinit(r,g,x,q,dx,nn)
   real(kind=8),parameter::T_eos=10.0d0
   real(kind=8),parameter::mu_gas=2.31d0
 #elif INIT==COLLAPSE_ISM
-  real(kind=8)::x0,y0,z0,rs,phi
+  integer::i
+  real(kind=8)::x0,y0,z0,rs,phi,xx,yy,zz
   real(kind=8)::r0,d0,cs2,omega0,B0,mass_c_cu,scale_m
   real(kind=8)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
   real(kind=8)::th,ct,st,xr,yr,xi,yi,zi,vx,vy,vz,vrms,v2sum
@@ -123,16 +138,16 @@ subroutine condinit(r,g,x,q,dx,nn)
   real(kind=8),dimension(1:3),save::vmean=0.0d0
   real(kind=8),save::vfac=0.0d0
 #elif INIT==ADVECT_MF
-  integer::ifluid
+  integer::i,ifluid
   real(kind=8)::xn
 #if MFPSCAL>0
   integer::ip_mf
 #endif
 #elif INIT==DUSTYWAVE_MF
-  integer::ifluid
+  integer::i,ifluid
   real(kind=8)::xn,sn
 #elif INIT==SETTLING_MF
-  integer::ifluid
+  integer::i,ifluid
   real(kind=8)::zn,cs2,scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
 #else
   ! Call built-in initial condition generator
@@ -704,23 +719,23 @@ subroutine condinit(r,g,x,q,dx,nn)
      ttmin=-pi/12d0
      ttmax= pi/12d0
      xcenter=r%box_size(1)*0.5d0
-     do i=1,nn
-        xx=x(i,1)-xcenter
-        yy=0d0
-        zz=0d0
+     do icr=1,nn
+        xcr=x(icr,1)-xcenter
+        ycr=0d0
+        zcr=0d0
 #if NDIM>1
-        yy=x(i,2)-xcenter
+        ycr=x(icr,2)-xcenter
 #endif
 #if NDIM>2
-        zz=x(i,3)-xcenter
+        zcr=x(icr,3)-xcenter
 #endif
-        rr=sqrt(xx**2+yy**2)
-        theta=atan2(yy,xx)
-        if(rr>0.25d0*r%box_size(1) .and. rr<0.35d0*r%box_size(1) .and. theta>ttmin .and. &
-            & theta<ttmax .and. xx>0d0 .and. zz>-0.1d0*r%box_size(1) .and. zz<0.1d0*r%box_size(1))then
-          q(i,6)=1.2d1
+        rcr=sqrt(xcr**2+ycr**2)
+        theta=atan2(ycr,xcr)
+        if(rcr>0.25d0*r%box_size(1) .and. rcr<0.35d0*r%box_size(1) .and. theta>ttmin .and. &
+            & theta<ttmax .and. xcr>0d0 .and. zcr>-0.1d0*r%box_size(1) .and. zcr<0.1d0*r%box_size(1))then
+          q(icr,6)=1.2d1
         else
-          q(i,6)=1.0d1
+          q(icr,6)=1.0d1
         endif
      end do
   endif

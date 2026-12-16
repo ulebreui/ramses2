@@ -7,10 +7,10 @@ You can compile the code by setting these parameters to your preffered value usi
 | `COMPILER=GNU`&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;| `GNU`&nbsp;,&nbsp;`INTEL`,&nbsp;`NVHPC`&nbsp;or&nbsp;`METAL` | This sets the Fortran compiler you would like to use. The `GNU` option uses `gfortran` from the Gnu Compiler Collection, `INTEL` uses `ifort` from Intel, Inc., `NVHPC` uses the `nvfortran` compiler from the NVIDIA HPC SDK, and `METAL` uses `gfortran` with Apple Metal GPU kernels on macOS. |
 | `NDIM = 3`       | `1`, `2` or `3`  | This sets the dimensionality of the simulation. |
 | `HYDRO = 1`      | `0` or `1`  | This turns on or off the hydro solver. |
-| `MHD = 0`        | `0` or `1`  | This turns on or off the MHD solver. |
+| `MHD = 0`        | `0` or `1`  | This turns on or off the MHD solver. Forces `HYDRO=1`. |
 | `GRAV = 0`       | `0` or `1`  | This turns on or off the self-gravity solver. |
 | `DO_RT = 0`      | `0` or `1`  | This turns on or off the radiative transfer solver. |
-| `DO_CR = 0`      | `0` or `1`  | This turns on or off the cosmic ray solver. Requires `MHD=1`. |
+| `DO_CR = 0`      | `0` or `1`  | This turns on or off the cosmic ray solver. Forces `MHD=1` (and so `HYDRO=1`). |
 | `DO_RTZ = 0`     | `0` or `1`  | This turns on or off the radiative transfer solver with complex chemistry. |
 | `MPI = 0`        | `0` or `1`  | This turns on or off parallel computing using the Message Passing Interface (MPI) library. MPI must be properly installed on your machine. In particular, you have to check that the MPI library was configured for your Fortran compiler. |
 | `NPSCAL = 0`     | `integer`  | Number of passive scalars advected by the hydro solver. |
@@ -28,4 +28,5 @@ You can compile the code by setting these parameters to your preffered value usi
 | `NVECTOR = 32`   | `integer`  | This sets the size of the vector sweeps used in many subroutines of the code. This is used for optimization purposes. This is highly problem and architecture dependant. |
 | `NPRE = 8`       | `4` or `8`  | This sets the number of bytes used to code floating point numbers. `4` means single precision (not recommanded) `8` means double precision. |
 | `DEBUG = 0`      | `0` or `1`  | This turns on or off the debug mode. |
+| `WARN = 0`       | `0` or `1`  | Turns on compiler warnings (`GNU` and `INTEL`; no effect for `NVHPC` and `METAL`). The code is built at `-O2`, also with `DEBUG=1`, because the uninitialized-variable analysis only runs with optimization. Warnings for intentional patterns (unused dummy arguments, real/integer conversions, exact real comparisons, ...) are left out. Used by the CI warning build. |
 | `POSIXIO = 1`    | `0` or `1`  | Write the bulk of the output files (AMR, hydro, gravity, particles, RT, CR) with POSIX `pwrite` instead of Fortran I/O. This is much faster with NVHPC, whose runtime splits every write into 8 KiB calls. `0` falls back to Fortran stream I/O. Both produce identical files. |

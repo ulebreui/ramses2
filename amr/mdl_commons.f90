@@ -100,12 +100,12 @@ module mdl_parameters
      enumerator::MDL_RECURRENCE_X_AND_R
      enumerator::MDL_CMP_RESIDUAL_CG
      enumerator::MDL_CMP_AP_CG
-     enumerator::MDL_CMP_RHS_NORM
      enumerator::MDL_CMP_R2_CG
      enumerator::MDL_CMP_PAP_CG
      enumerator::MDL_INIT_MG
      enumerator::MDL_BUILD_MG
      enumerator::MDL_CLEANUP_MG
+     enumerator::MDL_NOCT_USED_MG_MAX
      enumerator::MDL_MAKE_MASK
      enumerator::MDL_MAKE_BC_RHS
      enumerator::MDL_RESTRICT_MASK

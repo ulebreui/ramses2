@@ -87,6 +87,7 @@ option(TRCFLX "Activate tracer-flux advection"         OFF)
 
 # Build options
 option(DEBUG        "Enable debug compilation flags"               OFF)
+option(WARN         "Enable compiler warnings (GNU, Intel)"        OFF)
 option(MPI          "Enable MPI parallelism"                       OFF)
 option(HDF5         "Enable HDF5 output"                           OFF)
 option(POSIXIO      "Write bulk output data with POSIX pwrite"     ON)
@@ -115,7 +116,15 @@ if(DO_RTZ)
     math(EXPR NION "${N_HYDROGEN_IONS} + ${N_H2} + ${N_HELIUM_IONS} + ${N_CARBON_IONS} + ${N_NITROGEN_IONS} + ${N_OXYGEN_IONS} + ${N_NEON_IONS} + ${N_MAGNESIUM_IONS} + ${N_SILICON_IONS} + ${N_SULFUR_IONS} + ${N_IRON_IONS}")
 endif()
 
-# CR adds NCRGRP energy variables and forces MHD
+# CR forces MHD, and MHD forces HYDRO
+if(DO_CR)
+    set(MHD ON)
+endif()
+if(MHD)
+    set(HYDRO ON)
+endif()
+
+# CR adds NCRGRP energy variables
 if(DO_CR)
     math(EXPR NENER "${NENER} + ${NCRGRP}")
 endif()
@@ -185,7 +194,7 @@ if(DO_RTZ)
     )
 endif()
 if(DO_CR)
-    list(APPEND defines MHD DO_CR NCRGRP=${NCRGRP})
+    list(APPEND defines DO_CR NCRGRP=${NCRGRP})
 endif()
 if(TURB)
     list(APPEND defines TURB)
@@ -249,6 +258,13 @@ if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
     else()
         list(APPEND fort_flags -O3)
     endif()
+    # Same as bin/Makefile: -O2 last so that the uninitialized analysis runs
+    if(WARN AND NOT COMPILER STREQUAL "METAL")
+        list(APPEND fort_flags
+            -O2 -Wall -Wextra -Wcharacter-truncation
+            -Wno-unused-dummy-argument -Wno-unused-parameter -Wno-conversion
+            -Wno-compare-reals -Wno-integer-division -Wno-do-subscript -Wno-zerotrip)
+    endif()
     if(APPLE)
         target_link_options(${EXEC} PRIVATE -Wl,-no_compact_unwind)
     endif()
@@ -268,6 +284,9 @@ elseif(CMAKE_Fortran_COMPILER_ID MATCHES "Intel")
             -fpe0 -ftrapuv -init=zero -init=snan -init=arrays)
     else()
         list(APPEND fort_flags -O3 -diag-disable=10448)
+    endif()
+    if(WARN)
+        list(APPEND fort_flags -O2 -warn all -warn nounused)
     endif()
 
 elseif(CMAKE_Fortran_COMPILER_ID STREQUAL "NVHPC")
@@ -593,6 +612,7 @@ if(CMAKE_Fortran_COMPILER_ID STREQUAL "NVHPC")
         gpu/gpu_flag.cuf
         gpu/gpu_rt.cuf
         gpu/gpu_cr.cuf
+        gpu/gpu_feedback_kimm.cuf
         gpu/gpu_runner.cuf
         gpu/gpu_neq_cooling.cuf
         gpu/gpu_clump.cuf
@@ -823,10 +843,13 @@ if(CMAKE_Fortran_COMPILER_ID STREQUAL "NVHPC")
         PROPERTIES OBJECT_DEPENDS "${_gpu_obj_dir}/gpu_utils.cuf.o;${_gpu_obj_dir}/gpu_hydro.cuf.o")
 
     set_source_files_properties(gpu/gpu_cr.cuf
+        PROPERTIES OBJECT_DEPENDS "${_gpu_obj_dir}/gpu_utils.cuf.o;${_gpu_obj_dir}/gpu_hydro.cuf.o")
+
+    set_source_files_properties(gpu/gpu_feedback_kimm.cuf
         PROPERTIES OBJECT_DEPENDS "${_gpu_obj_dir}/gpu_utils.cuf.o")
 
     set_source_files_properties(gpu/gpu_runner.cuf
-        PROPERTIES OBJECT_DEPENDS "${_gpu_obj_dir}/gpu_utils.cuf.o;${_gpu_obj_dir}/gpu_mpi.cuf.o;${_gpu_obj_dir}/gpu_hydro.cuf.o;${_gpu_obj_dir}/gpu_cooling.cuf.o;${_gpu_obj_dir}/gpu_star.cuf.o;${_gpu_obj_dir}/gpu_feedback.cuf.o;${_gpu_obj_dir}/gpu_rho.cuf.o;${_gpu_obj_dir}/gpu_mg.cuf.o;${_gpu_obj_dir}/gpu_turb.cuf.o;${_gpu_obj_dir}/gpu_refine.cuf.o;${_gpu_obj_dir}/gpu_flag.cuf.o;${_gpu_obj_dir}/gpu_rt.cuf.o;${_gpu_obj_dir}/gpu_cr.cuf.o")
+        PROPERTIES OBJECT_DEPENDS "${_gpu_obj_dir}/gpu_utils.cuf.o;${_gpu_obj_dir}/gpu_mpi.cuf.o;${_gpu_obj_dir}/gpu_hydro.cuf.o;${_gpu_obj_dir}/gpu_cooling.cuf.o;${_gpu_obj_dir}/gpu_star.cuf.o;${_gpu_obj_dir}/gpu_feedback.cuf.o;${_gpu_obj_dir}/gpu_rho.cuf.o;${_gpu_obj_dir}/gpu_mg.cuf.o;${_gpu_obj_dir}/gpu_turb.cuf.o;${_gpu_obj_dir}/gpu_refine.cuf.o;${_gpu_obj_dir}/gpu_flag.cuf.o;${_gpu_obj_dir}/gpu_rt.cuf.o;${_gpu_obj_dir}/gpu_cr.cuf.o;${_gpu_obj_dir}/gpu_feedback_kimm.cuf.o")
 
     set_source_files_properties(gpu/gpu_neq_cooling.cuf
         PROPERTIES OBJECT_DEPENDS "${_gpu_obj_dir}/gpu_utils.cuf.o;${_gpu_obj_dir}/gpu_runner.cuf.o")

@@ -22,16 +22,16 @@ subroutine interpol_hydro(u1,u2,interpol_var,interpol_type,smallr)
   ! interpol_type=2 linear interpolation with Monotonized Central slope
   ! interpol_type=3 linear interpolation with unlimited Central slope
   !----------------------------------------------------------
-#if NENER>0
-  integer::irad
-#endif
+#ifdef HYDRO
   integer::j,ivar,idim,ind,ix,iy,iz
   real(kind=8),dimension(1:8,1:3)::xc
   real(kind=8),dimension(0:twondim)::a
   real(kind=8),dimension(1:ndim)::w
-  real(kind=8)::ekin,erad
-
-#ifdef HYDRO
+  real(kind=8)::ekin,erad,eint
+  logical::pos_ok
+#if NENER>0
+  integer::irad
+#endif
 
   ! Set position of cell centers relative to grid center
   do ind=1,twotondim
@@ -87,6 +87,38 @@ subroutine interpol_hydro(u1,u2,interpol_var,interpol_type,smallr)
   end do
   ! End loop over variables
 
+  ! A father whose linear interpolation gives a child a density <= smallr or a
+  ! non-positive internal energy is injected instead (its own state in every child)
+  if(interpol_type>0)then
+     pos_ok=.true.
+     do ind=1,twotondim
+        if(u2(ind,1)<=smallr)pos_ok=.false.
+        if(interpol_var==1)then
+           eint=u2(ind,5)
+        else
+           ekin=0.0d0
+           do idim=1,3
+              ekin=ekin+0.5d0*u2(ind,idim+1)**2/max(u2(ind,1),smallr)
+           end do
+           erad=0.0d0
+#if NENER>0
+           do irad=1,nener
+              erad=erad+u2(ind,5+irad)
+           end do
+#endif
+           eint=u2(ind,5)-ekin-erad
+        endif
+        if(eint<=0.0d0)pos_ok=.false.
+     end do
+     if(.not.pos_ok)then
+        do ivar=1,nvar
+           do ind=1,twotondim
+              u2(ind,ivar)=u1(0,ivar)
+           end do
+        end do
+     endif
+  endif
+
   ! If necessary, convert children internal energy into total energy
   if(interpol_var==1)then
      do ind=1,twotondim
@@ -138,7 +170,7 @@ subroutine interpol_mhd(u1,u2,B1,B2,B3,refined,interpol_var,interpol_type,smallr
 #if NENER>0
   integer::irad
 #endif
-  integer::i,j,ivar,idim,ind,ix,iy,iz
+  integer::j,ivar,idim,ind,ix,iy,iz
   real(kind=8),dimension(1:twotondim,1:3)::xc
   real(kind=8),dimension(0:twondim)::a
   real(kind=8),dimension(1:ndim)::w
@@ -360,7 +392,10 @@ subroutine interpol_faces(B1,u,v,w,interpol_type)
   ! interpol_mag_type=1: linear interpolation with MinMod slope
   ! interpol_mag_type=2: linear interpolation with Monotonized Central slope
   ! interpol_mag_type=3: linear interpolation without limiters
-  integer::i,j,k,imax,jmax,kmax
+  integer::j,k,imax,jmax,kmax
+#if NDIM>1
+  integer::i
+#endif
   real(kind=8),dimension(0:4)::b
   real(kind=8),dimension(1:2)::s
 
@@ -512,7 +547,10 @@ subroutine copy_from_refined_faces(B3,refined,u,v,w)
   real(kind=8),dimension(0:1,0:1,-1:1)::w
 
   ! TVD interpolation from coarse faces
-  integer::i,j,k,ind,imax,jmax,kmax
+  integer::j,k,ind,imax,jmax,kmax
+#if NDIM>1
+  integer::i
+#endif
 
   imax=1; jmax=0; kmax=0
 #if NDIM>1
@@ -597,7 +635,13 @@ subroutine cmp_central_faces(u,v,w)
   real(kind=8),dimension(0:1,-1:1,0:1)::v
   real(kind=8),dimension(0:1,0:1,-1:1)::w
 
-  integer::i,j,k,ii,jj,kk,imax,jmax,kmax
+  integer::j,k,imax,jmax,kmax
+#if NDIM>1
+  integer::i,ii,jj
+#endif
+#if NDIM>2
+  integer::kk
+#endif
   real(kind=8)::UXX,VYY,WZZ,UXYZ,VXYZ,WXYZ
 
   imax=1; jmax=0; kmax=0

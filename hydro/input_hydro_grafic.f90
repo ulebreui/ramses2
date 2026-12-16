@@ -43,13 +43,21 @@ subroutine input_hydro_grafic(mdl,r,g,m,ilevel)
   ! Compute initial conditions from files
   ! with the grafic format.
   !--------------------------------------
-  integer::igrid,ilun
-  integer::ind,idim,ivar
+  integer::igrid
+  integer::ind,ivar
   integer::i1,i2,i3,i1_min,i1_max,i2_min,i2_max,i3_min,i3_max
-  integer::buf_count
 
   real(kind=8)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
-  real(kind=8)::dx,rr,vx,vy=0,vz=0,ek,ei,pp,xx1,xx2,xx3,dx_loc
+  real(kind=8)::dx,xx1,dx_loc
+#if NDIM>1
+  real(kind=8)::xx2
+#endif
+#if NDIM>2
+  real(kind=8)::xx3
+#endif
+#ifdef HYDRO
+  real(kind=8)::rr,vx,vy=0,vz=0,ek,ei,pp
+#endif
 #ifdef MHD
   real(kind=8)::bx,by,bz,bdefault
 #endif
@@ -261,6 +269,7 @@ subroutine input_hydro_grafic(mdl,r,g,m,ilevel)
      if(ivar==6) filename=TRIM(r%initfile(ilevel))//'/ic_bzright'
 
      ! Set default background B by component group
+     bdefault=0d0
      if(ivar==1 .or. ivar==4) bdefault=r%A_ave
      if(ivar==2 .or. ivar==5) bdefault=r%B_ave
      if(ivar==3 .or. ivar==6) bdefault=r%C_ave
@@ -412,9 +421,9 @@ subroutine input_hydro_grafic(mdl,r,g,m,ilevel)
         m%uold(ind,5,igrid)=ei+ek
 #endif
         ! Compute momentum density
-        do idim=1,3
+        do ivar=1,3
            rr=m%uold(ind,1,igrid)
-           m%uold(ind,idim+1,igrid)=rr*m%uold(ind,idim+1,igrid)
+           m%uold(ind,ivar+1,igrid)=rr*m%uold(ind,ivar+1,igrid)
         end do
 #if NVAR>5
         ! Compute passive scalar density
@@ -476,10 +485,10 @@ subroutine input_refmap_grafic(mdl,r,g,m,ilevel)
   ! Read refinement map or mask  from a
   ! file with the grafic format.
   !--------------------------------------
-  integer::igrid,ilun
-  integer::ind,idim
+#if NDIM==3
+  integer::igrid
+  integer::ind
   integer::i1,i2,i3,i1_min,i1_max,i2_min,i2_max,i3_min,i3_max
-  integer::buf_count
 
   real(kind=8)::dx,xx1,xx2,xx3
 
@@ -500,8 +509,6 @@ subroutine input_refmap_grafic(mdl,r,g,m,ilevel)
   endif
 
   if(m%noct(ilevel)==0)return
-
-#if NDIM==3
 
   ! Mesh size at level ilevel in normalised units
   dx=0.5D0**ilevel

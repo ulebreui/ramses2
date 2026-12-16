@@ -36,7 +36,7 @@ subroutine get_threetondim_nbor_parent_cell(s,hash_key,igrid_nbor,ind_nbor,flush
   integer::j1max=+1*(ndim/2)
   integer::k1min=-1*(ndim/3)
   integer::k1max=+1*(ndim/3)
-  integer::ind,ipos,idim,ilevel,inbor,igrid
+  integer::ind,idim,ilevel,inbor,igrid
 
   associate(r=>s%r,m=>s%mdl%m)
 
@@ -51,6 +51,7 @@ subroutine get_threetondim_nbor_parent_cell(s,hash_key,igrid_nbor,ind_nbor,flush
   end do
 
   hash_nbor(0)=hash_father(0)
+  hash_ref=0
 #if NDIM>2
   do k1=0,1
      hash_nbor(3)=hash_father(3)+k1*shift_oct(3,ind)
@@ -169,7 +170,7 @@ subroutine get_twondim_nbor_parent_cell(s,hash_key,igrid_nbor,ind_nbor,flush_cac
   integer(kind=8),dimension(0:ndim)::hash_father
   integer(kind=8),dimension(1:ndim)::ii
   integer,dimension(1:3,1:6),save::shift=reshape((/-1,0,0,1,0,0,0,-1,0,0,1,0,0,0,-1,0,0,1/),(/3,6/))
-  integer::ind,ipos,idim,ilevel,inbor,igrid
+  integer::ind,idim,ilevel,inbor,igrid
 
   associate(r=>s%r,m=>s%mdl%m)
 
@@ -322,17 +323,16 @@ subroutine get_grid(s,hash_key,child,flush_cache,fetch_cache,lock,use_ghost)
   ! "fetch" means read-only, "flush" means write-only.
   ! and both used together means read-write.
   !
-  integer(kind=4)::full_hash
-  integer(kind=8),dimension(1:nhilbert)::hk
   integer(kind=8),dimension(1:ndim)::ix
   integer(kind=8),dimension(0:ndim)::hash_child, hash_ref
-  integer::i,ind,idim,ivar,iskip,ilevel,info,ibound
-  integer::grid_cpu,ntile_response,icounter,child_grid
-  integer::send_request_id,response_id
-  logical::failed_request,in_rank,in_domain,do_ghost
+  integer::idim,ilevel,ibound,child_grid,child_ref
   integer::null_val=-1
-  integer::child_ref
+  logical::in_domain,do_ghost
 #ifndef WITHOUTMPI
+  integer(kind=8),dimension(1:nhilbert)::hk
+  integer::i,iskip,info,grid_cpu,ntile_response,icounter
+  integer::send_request_id,response_id
+  logical::failed_request,in_rank
   integer,dimension(MPI_STATUS_SIZE)::send_request_status
 #endif
 

@@ -65,6 +65,8 @@ subroutine star_rt_feedback(s, p, ilevel)
   ! The emissivity grid variable is updated using each star particle
   ! luminosity. Energy will be deposited later during RT subcycles.
   !==================================================================
+#ifdef DO_RT
+#if NDIM==3
   ! Local variables
   integer,dimension(1:ndim)::ckey
   integer(kind=8),dimension(0:ndim)::hash_cell
@@ -77,8 +79,6 @@ subroutine star_rt_feedback(s, p, ilevel)
   logical::ok_level
   real(kind=8),dimension(nrtgrp)::part_NpInp, lum
 
-#ifdef DO_RT
-#if NDIM==3
   associate(r=>s%r, g=>s%g, m=>s%m, mdl=>s%mdl)
 
   ! Mesh spacing in that level
@@ -96,6 +96,7 @@ subroutine star_rt_feedback(s, p, ilevel)
 
   ! Time step from code units to Gyr
   dt_Gyr = g%dtnew(ilevel) * scale_t * sec2Gyr
+  dt_Gyr_parent = 0d0
   if(ilevel.gt.r%levelmin) dt_Gyr_parent = g%dtnew(ilevel-1) * scale_t * sec2Gyr
 
   ! Supernovae progenitors life time from Myr to Gyr
@@ -193,9 +194,10 @@ subroutine pack_fetch_emissivity(mesh,igrid,msg_size,msg_array)
   integer::igrid
   integer::msg_size
   integer,dimension(1:msg_size),optional::msg_array
-  type(msg_rt_emissivity_realdp)::msg
 
 #ifdef DO_RT
+  type(msg_rt_emissivity_realdp)::msg
+
   msg%realdp(:,:)=mesh%emissivity(:,:,igrid)
   msg_array=transfer(msg,msg_array)
 #endif
@@ -232,10 +234,10 @@ subroutine init_flush_emissivity(mesh,igrid,hash_key)
   integer::igrid
   integer(kind=8),dimension(0:ndim)::hash_key
 
+#ifdef DO_RT
   mesh%grid(igrid)%lev=hash_key(0)
   mesh%grid(igrid)%ckey(1:ndim)=hash_key(1:ndim)
 
-#ifdef DO_RT
   mesh%emissivity(:,:,igrid)=0.0d0
 #endif
 
@@ -250,9 +252,10 @@ subroutine pack_flush_emissivity(mesh,igrid,msg_size,msg_array)
   integer::igrid
   integer::msg_size
   integer,dimension(1:msg_size),optional::msg_array
-  type(msg_rt_emissivity_realdp)::msg
 
 #ifdef DO_RT
+  type(msg_rt_emissivity_realdp)::msg
+
   msg%realdp(:,:)=mesh%emissivity(:,:,igrid)
   msg_array=transfer(msg,msg_array)
 #endif
@@ -269,13 +272,14 @@ subroutine unpack_flush_emissivity(mesh,igrid,msg_size,msg_array,hash_key)
   integer::msg_size
   integer,dimension(1:msg_size),optional::msg_array
   integer(kind=8),dimension(0:ndim)::hash_key
+
+#ifdef DO_RT
   type(msg_rt_emissivity_realdp)::msg
 
   mesh%grid(igrid)%lev=hash_key(0)
   mesh%grid(igrid)%ckey(1:ndim)=hash_key(1:ndim)
   msg=transfer(msg_array,msg)
 
-#ifdef DO_RT
   mesh%emissivity(:,:,igrid)=mesh%emissivity(:,:,igrid)+msg%realdp(:,:)
 #endif
 

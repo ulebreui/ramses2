@@ -28,40 +28,40 @@ subroutine unsplit(uin,gravin,qin,cin,flux,tmp,dq,qm,qp,fx,tx,divu,&
   use amr_commons, only: hydro_params_t
   use const
   implicit none
-
+ 
   ! Input parameters
   real(kind=8)::dx,dt
   type(hydro_params_t)::params
   integer::iu1,iu2,ju1,ju2,ku1,ku2
   integer::if1,if2,jf1,jf2,kf1,kf2
-
+ 
   ! Input states
   real(kind=8),dimension(iu1:iu2,ju1:ju2,ku1:ku2,1:nvar)::uin
   real(kind=8),dimension(iu1:iu2,ju1:ju2,ku1:ku2,1:ndim)::gravin
-
+ 
   ! Output fluxes
   real(kind=8),dimension(if1:if2,jf1:jf2,kf1:kf2,1:nprim,1:ndim)::flux
   real(kind=8),dimension(if1:if2,jf1:jf2,kf1:kf2,1:2    ,1:ndim)::tmp
 #ifdef MHD
   ! Input left and right face magnetic field
   real(kind=8),dimension(iu1:iu2,ju1:ju2,ku1:ku2,1:6)::bin
-
+ 
   ! Face-centered magnetic field
   real(kind=8),dimension(iu1:iu2+1,ju1:ju2+1,ku1:ku2+1,1:3)::bf
-
+ 
   ! Face-centered magnetic field slopes
   real(kind=8),dimension(iu1:iu2+1,ju1:ju2+1,ku1:ku2+1,1:3,1:2)::dbf
-
+ 
   ! Output electromotive force
   real(kind=8),DIMENSION(if1:if2,jf1:jf2,kf1:kf2)::emfx
   real(kind=8),DIMENSION(if1:if2,jf1:jf2,kf1:kf2)::emfy
   real(kind=8),DIMENSION(if1:if2,jf1:jf2,kf1:kf2)::emfz
-
+ 
   ! Intermediate electromotive force
   real(kind=8),DIMENSION(iu1:iu2,ju1:ju2,ku1:ku2)::Ex
   real(kind=8),DIMENSION(iu1:iu2,ju1:ju2,ku1:ku2)::Ey
   real(kind=8),DIMENSION(iu1:iu2,ju1:ju2,ku1:ku2)::Ez
-
+ 
   ! Edge-averaged left-right and top-bottom state arrays
   real(kind=8),DIMENSION(iu1:iu2,ju1:ju2,ku1:ku2,1:nprim,1:3)::qRT
   real(kind=8),DIMENSION(iu1:iu2,ju1:ju2,ku1:ku2,1:nprim,1:3)::qRB
@@ -71,47 +71,47 @@ subroutine unsplit(uin,gravin,qin,cin,flux,tmp,dq,qm,qp,fx,tx,divu,&
   ! Primitive variables
   real(kind=8),dimension(iu1:iu2,ju1:ju2,ku1:ku2,1:nprim)::qin
   real(kind=8),dimension(iu1:iu2,ju1:ju2,ku1:ku2        )::cin
-
+ 
   ! Slopes
   real(kind=8),dimension(iu1:iu2,ju1:ju2,ku1:ku2,1:nprim,1:ndim)::dq
-
+ 
   ! Left and right state arrays
   real(kind=8),dimension(iu1:iu2,ju1:ju2,ku1:ku2,1:nprim,1:ndim)::qm
   real(kind=8),dimension(iu1:iu2,ju1:ju2,ku1:ku2,1:nprim,1:ndim)::qp
-
+ 
   ! Intermediate fluxes
   real(kind=8),dimension(iu1:iu2,ju1:ju2,ku1:ku2,1:nprim)::fx
   real(kind=8),dimension(iu1:iu2,ju1:ju2,ku1:ku2,1:2    )::tx
-
+ 
   ! Velocity divergence
   real(kind=8),dimension(if1:if2,jf1:jf2,kf1:kf2)::divu
-
+ 
   ! Local scalar variables
   integer::i,j,k,ivar
   integer::ilo,ihi,jlo,jhi,klo,khi
-
+ 
   ilo=MIN(1,iu1+2); ihi=MAX(1,iu2-2)
   jlo=MIN(1,ju1+2); jhi=MAX(1,ju2-2)
   klo=MIN(1,ku1+2); khi=MAX(1,ku2-2)
-
+ 
   ! Cap the LLF and HLL wave speeds to the largest signal speed allowed by the time step,
   ! so that spurious face states cannot make LLF or HLL violate the CFL condition
   params%smax_cap=params%courant_factor*dx/dt
-
+ 
   ! Translate to primative variables, compute sound speeds
   call ctoprim(uin,qin,cin,gravin, &
 #ifdef MHD
        & bin,bf, &
 #endif
        & dt,iu1,iu2,ju1,ju2,ku1,ku2,params)
-
+ 
   ! Compute TVD slopes
   call uslope(qin,dq,&
 #ifdef MHD
        & bf,dbf, &
 #endif
        & dx,dt,iu1,iu2,ju1,ju2,ku1,ku2,params)
-
+ 
   ! Compute 3D traced-states in all three directions
 #if NDIM==1
   call trace1d(qin,dq,qm,qp,dx,dt,iu1,iu2,ju1,ju2,ku1,ku2,params)
@@ -130,7 +130,7 @@ subroutine unsplit(uin,gravin,qin,cin,flux,tmp,dq,qm,qp,fx,tx,divu,&
 #endif
        & dx,dt,iu1,iu2,ju1,ju2,ku1,ku2,params)
 #endif
-
+ 
   ! Solve for 1D flux in X direction
   call cmpflxm(qm,iu1+1,iu2+1,ju1  ,ju2  ,ku1  ,ku2  , &
        &       qp,iu1  ,iu2  ,ju1  ,ju2  ,ku1  ,ku2  , &
@@ -158,7 +158,7 @@ subroutine unsplit(uin,gravin,qin,cin,flux,tmp,dq,qm,qp,fx,tx,divu,&
         end do
      end do
   end do
-
+ 
   ! Solve for 1D flux in Y direction
 #if NDIM>1
   call cmpflxm(qm,iu1  ,iu2  ,ju1+1,ju2+1,ku1  ,ku2  , &
@@ -188,7 +188,7 @@ subroutine unsplit(uin,gravin,qin,cin,flux,tmp,dq,qm,qp,fx,tx,divu,&
      end do
   end do
 #endif
-
+ 
   ! Solve for 1D flux in Z direction
 #if NDIM>2
   call cmpflxm(qm,iu1  ,iu2  ,ju1  ,ju2  ,ku1+1,ku2+1, &
@@ -227,7 +227,7 @@ subroutine unsplit(uin,gravin,qin,cin,flux,tmp,dq,qm,qp,fx,tx,divu,&
        &           qLB,iu1  ,iu2  ,ju1  ,ju2  ,ku1  ,ku2  , &
        &               if1  ,if2  ,jf1  ,jf2  ,klo  ,khi  , &
        &           2,3,4,6,7,8,Ez,params)
-
+ 
   ! Save vector in output array
   do k=klo,khi
      do j=jf1,jf2
@@ -288,7 +288,7 @@ subroutine unsplit(uin,gravin,qin,cin,flux,tmp,dq,qm,qp,fx,tx,divu,&
           & if1,if2,jf1,jf2,kf1,kf2,params%etamag)
   endif
 #endif
-
+ 
 end subroutine unsplit
 !###########################################################
 !###########################################################
@@ -303,7 +303,7 @@ subroutine trace1d(q,dq,qm,qp,dx,dt,iu1,iu2,ju1,ju2,ku1,ku2,params)
   use amr_commons, only: hydro_params_t
   use const
   implicit none
-
+ 
   real(kind=8)::dx, dt
   integer::iu1, iu2, ju1, ju2, ku1, ku2
   type(hydro_params_t)::params
@@ -311,7 +311,7 @@ subroutine trace1d(q,dq,qm,qp,dx,dt,iu1,iu2,ju1,ju2,ku1,ku2,params)
   real(kind=8),dimension(iu1:iu2,ju1:ju2,ku1:ku2,1:nprim,1:ndim)::dq
   real(kind=8),dimension(iu1:iu2,ju1:ju2,ku1:ku2,1:nprim,1:ndim)::qm
   real(kind=8),dimension(iu1:iu2,ju1:ju2,ku1:ku2,1:nprim,1:ndim)::qp
-
+ 
   ! Local variables
   integer::i, j, k
 #if NVAR>5+NENER
@@ -342,7 +342,7 @@ subroutine trace1d(q,dq,qm,qp,dx,dt,iu1,iu2,ju1,ju2,ku1,ku2,params)
   integer::ips
 #endif
 #endif
-
+ 
   dtdx=dt/dx
   gamma=params%gamma
   gamma_rad=params%gamma_rad
@@ -355,16 +355,37 @@ subroutine trace1d(q,dq,qm,qp,dx,dt,iu1,iu2,ju1,ju2,ku1,ku2,params)
   ilo=MIN(1,iu1+1); ihi=MAX(1,iu2-1)
   jlo=MIN(1,ju1+1); jhi=MAX(1,ju2-1)
   klo=MIN(1,ku1+1); khi=MAX(1,ku2-1)
-
+ 
   ir=1; iu=2; iv=3; iw=4; ip=5
 #ifdef MHD
   iA=6; iB=7; iC=8
 #endif
-
+ 
+#if NVAR>5+NENER
+  ! Passive scalars, first: the main loop puts the cell's on a face below smallr
+  do n = ie+nener+1, nprim_gas
+     do k = klo, khi
+        do j = jlo, jhi
+           do i = ilo, ihi
+              r   = q(i,j,k,n)          ! Cell centered values
+              u   = q(i,j,k,iu)
+              drx = half*dq(i,j,k,n,1)  ! TVD slopes
+              sr0 = -u*drx              ! Source terms
+              r   = r + sr0*dtdx
+              qp(i,j,k,n,1) = r - drx   ! Right state
+              if(qp(i,j,k,n,1)<zero)qp(i,j,k,n,1)=q(i,j,k,n)
+              qm(i,j,k,n,1) = r + drx   ! Left state
+              if(qm(i,j,k,n,1)<zero)qm(i,j,k,n,1)=q(i,j,k,n)
+           end do
+        end do
+     end do
+  end do
+#endif
+ 
   do k = klo, khi
      do j = jlo, jhi
         do i = ilo, ihi
-
+ 
            ! Cell centered values
            r = q(i,j,k,ir)
            u = q(i,j,k,iu)
@@ -436,7 +457,6 @@ subroutine trace1d(q,dq,qm,qp,dx,dt,iu1,iu2,ju1,ju2,ku1,ku2,params)
            qp(i,j,k,iv,1) = v - dvx
            qp(i,j,k,iw,1) = w - dwx
            qp(i,j,k,ip,1) = p - dpx
-           if(qp(i,j,k,ir,1)<smallr)qp(i,j,k,ir,1)=q(i,j,k,ir)
            if(qp(i,j,k,ip,1)<smallp)qp(i,j,k,ip,1)=q(i,j,k,ip)
 #ifdef MHD
            qp(i,j,k,iA,1) = A
@@ -454,7 +474,6 @@ subroutine trace1d(q,dq,qm,qp,dx,dt,iu1,iu2,ju1,ju2,ku1,ku2,params)
            qm(i,j,k,iv,1) = v + dvx
            qm(i,j,k,iw,1) = w + dwx
            qm(i,j,k,ip,1) = p + dpx
-           if(qm(i,j,k,ir,1)<smallr)qm(i,j,k,ir,1)=q(i,j,k,ir)
            if(qm(i,j,k,ip,1)<smallp)qm(i,j,k,ip,1)=q(i,j,k,ip)
 #ifdef MHD
            qm(i,j,k,iA,1) = A
@@ -466,32 +485,19 @@ subroutine trace1d(q,dq,qm,qp,dx,dt,iu1,iu2,ju1,ju2,ku1,ku2,params)
               qm(i,j,k,ie+irad,1) = e(irad) + dex(irad)
            end do
 #endif
+           ! Take the cell's state, but its magnetic field, on a face below smallr
+           if(qp(i,j,k,ir,1)<smallr)then
+              qp(i,j,k,ir:ip,1)=q(i,j,k,ir:ip)
+              qp(i,j,k,ie+1:nprim,1)=q(i,j,k,ie+1:nprim)
+           endif
+           if(qm(i,j,k,ir,1)<smallr)then
+              qm(i,j,k,ir:ip,1)=q(i,j,k,ir:ip)
+              qm(i,j,k,ie+1:nprim,1)=q(i,j,k,ie+1:nprim)
+           endif
         end do
      end do
   end do
-
-#if NVAR>5+NENER
-  ! Passive scalars
-  do n = ie+nener+1, nprim_gas
-     do k = klo, khi
-        do j = jlo, jhi
-           do i = ilo, ihi
-              r   = q(i,j,k,n)          ! Cell centered values
-              u   = q(i,j,k,iu)
-              drx = half*dq(i,j,k,n,1)  ! TVD slopes
-              sr0 = -u*drx              ! Source terms
-              r   = r + sr0*dtdx
-              qp(i,j,k,n,1) = r - drx   ! Right state
-              if(qp(i,j,k,n,1)<zero)qp(i,j,k,n,1)=q(i,j,k,n)
-              qm(i,j,k,n,1) = r + drx   ! Left state
-              if(qm(i,j,k,n,1)<zero)qm(i,j,k,n,1)=q(i,j,k,n)
-           end do
-        end do
-     end do
-  end do
-#endif
-
-
+ 
 #if NFLUID>0
   ! Dust fluids: pressureless predictor (+ mf_cs**2 isothermal term)
   do ifluid = 1, nfluid
@@ -499,45 +505,45 @@ subroutine trace1d(q,dq,qm,qp,dx,dt,iu1,iu2,ju1,ju2,ku1,ku2,params)
      do k = klo, khi
         do j = jlo, jhi
            do i = ilo, ihi
-
+ 
               ! Cell centered values
               r = q(i,j,k,id  )
               u = q(i,j,k,id+1)
               v = q(i,j,k,id+2)
               w = q(i,j,k,id+3)
-
+ 
               ! TVD slopes in X direction
               drx = half*dq(i,j,k,id  ,1)
               dux = half*dq(i,j,k,id+1,1)
               dvx = half*dq(i,j,k,id+2,1)
               dwx = half*dq(i,j,k,id+3,1)
-
+ 
               ! Source terms
               sr0 = -u*drx - (dux)*r
               su0 = -u*dux - cs2_mf*drx/r
               sv0 = -u*dvx
               sw0 = -u*dwx
-
+ 
               ! Cell-centered predicted states
               r = r + sr0*dtdx
               u = u + su0*dtdx
               v = v + sv0*dtdx
               w = w + sw0*dtdx
-
+ 
               ! Right state
               qp(i,j,k,id  ,1) = r - drx
               qp(i,j,k,id+1,1) = u - dux
               qp(i,j,k,id+2,1) = v - dvx
               qp(i,j,k,id+3,1) = w - dwx
               if(qp(i,j,k,id,1)<smallr)qp(i,j,k,id,1)=q(i,j,k,id)
-
+ 
               ! Left state
               qm(i,j,k,id  ,1) = r + drx
               qm(i,j,k,id+1,1) = u + dux
               qm(i,j,k,id+2,1) = v + dvx
               qm(i,j,k,id+3,1) = w + dwx
               if(qm(i,j,k,id,1)<smallr)qm(i,j,k,id,1)=q(i,j,k,id)
-
+ 
 #if MFPSCAL>0
               ! Dust passive scalars: advected with the dust velocity
               do ips = 1, mfpscal
@@ -555,8 +561,7 @@ subroutine trace1d(q,dq,qm,qp,dx,dt,iu1,iu2,ju1,ju2,ku1,ku2,params)
      end do
   end do
 #endif
-
-
+ 
 end subroutine trace1d
 !###########################################################
 !###########################################################
@@ -576,7 +581,7 @@ subroutine trace2d(q,dq,qm,qp, &
   use amr_commons, only: hydro_params_t
   use const
   implicit none
-
+ 
   real(kind=8)::dx, dt
   type(hydro_params_t)::params
   integer::iu1,iu2,ju1,ju2,ku1,ku2
@@ -593,9 +598,10 @@ subroutine trace2d(q,dq,qm,qp, &
   real(kind=8),DIMENSION(iu1:iu2,ju1:ju2,ku1:ku2,1:nprim,1:3)::qLT
   real(kind=8),DIMENSION(iu1:iu2,ju1:ju2,ku1:ku2,1:nprim,1:3)::qLB
 #endif
-
+ 
   ! declare local variables
   integer::i, j, k
+  integer::idim
 #if NVAR>5+NENER
   integer::n
 #endif
@@ -643,7 +649,7 @@ subroutine trace2d(q,dq,qm,qp, &
   jlo=MIN(1,ju1+1); jhi=MAX(1,ju2-1)
   klo=MIN(1,ku1+1); khi=MAX(1,ku2-1)
   ir=1; iu=2; iv=3; iw=4; ip=5
-
+ 
 #ifdef MHD
   iA=6; iB=7; iC=8
   DO k = klo, ku2
@@ -658,6 +664,33 @@ subroutine trace2d(q,dq,qm,qp, &
      END DO
   END DO
 #endif
+#if NVAR>5+NENER
+  ! Passive scalars, first: the main loop puts the cell's on a face below smallr
+  do n = ie+nener+1, nprim_gas
+     do k = klo, khi
+        do j = jlo, jhi
+           do i = ilo, ihi
+              r   = q(i,j,k,n)          ! Cell centered values
+              u   = q(i,j,k,iu)
+              v   = q(i,j,k,iv)
+              drx = half*dq(i,j,k,n,1)  ! TVD slopes
+              dry = half*dq(i,j,k,n,2)
+              sr0 = -u*drx-v*dry        ! Source terms
+              r   = r + sr0*dtdx
+              qp(i,j,k,n,1) = r - drx   ! Right state
+              if(qp(i,j,k,n,1)<zero)qp(i,j,k,n,1)=q(i,j,k,n)
+              qm(i,j,k,n,1) = r + drx   ! Left state
+              if(qm(i,j,k,n,1)<zero)qm(i,j,k,n,1)=q(i,j,k,n)
+              qp(i,j,k,n,2) = r - dry   ! Top state
+              if(qp(i,j,k,n,2)<zero)qp(i,j,k,n,2)=q(i,j,k,n)
+              qm(i,j,k,n,2) = r + dry   ! Bottom state
+              if(qm(i,j,k,n,2)<zero)qm(i,j,k,n,2)=q(i,j,k,n)
+           end do
+        end do
+     end do
+  end do
+#endif
+ 
   do k = klo, khi
      do j = jlo, jhi
         do i = ilo, ihi
@@ -667,25 +700,25 @@ subroutine trace2d(q,dq,qm,qp, &
            AR =  bf(i+1,j  ,k,1)
            BL =  bf(i  ,j  ,k,2)
            BR =  bf(i  ,j+1,k,2)
-
+ 
            ! Face centered TVD slopes in transverse direction
            dALy = half*dbf(i  ,j  ,k,1,1)
            dARy = half*dbf(i+1,j  ,k,1,1)
            dBLx = half*dbf(i  ,j  ,k,2,1)
            dBRx = half*dbf(i  ,j+1,k,2,1)
-
+ 
            ! Edge centered electric field Ez = uB-vA
            ELL = Ez(i  ,j  ,k)
            ELR = Ez(i  ,j+1,k)
            ERL = Ez(i+1,j  ,k)
            ERR = Ez(i+1,j+1,k)
-
+ 
            ! Face-centered predicted states
            sAL0 = +(ELR-ELL)
            sAR0 = +(ERR-ERL)
            sBL0 = -(ERL-ELL)
            sBR0 = -(ERR-ELR)
-
+ 
            AL = AL + sAL0*dtdx*half
            AR = AR + sAR0*dtdx*half
            BL = BL + sBL0*dtdx*half
@@ -783,7 +816,6 @@ subroutine trace2d(q,dq,qm,qp, &
            qp(i,j,k,iB,1) = B - dBx
            qp(i,j,k,iC,1) = C - dCx
 #endif
-           if(qp(i,j,k,ir,1)<smallr)qp(i,j,k,ir,1)=q(i,j,k,ir)
            if(qp(i,j,k,ip,1)<smallp)qp(i,j,k,ip,1)=q(i,j,k,ip)
 #if NENER>0
            do irad=1,nener
@@ -801,7 +833,6 @@ subroutine trace2d(q,dq,qm,qp, &
            qm(i,j,k,iB,1) = B + dBx
            qm(i,j,k,iC,1) = C + dCx
 #endif
-           if(qm(i,j,k,ir,1)<smallr)qm(i,j,k,ir,1)=q(i,j,k,ir)
            if(qm(i,j,k,ip,1)<smallp)qm(i,j,k,ip,1)=q(i,j,k,ip)
 #if NENER>0
            do irad=1,nener
@@ -819,7 +850,6 @@ subroutine trace2d(q,dq,qm,qp, &
            qp(i,j,k,iB,2) = BL
            qp(i,j,k,iC,2) = C - dCy
 #endif
-           if(qp(i,j,k,ir,2)<smallr)qp(i,j,k,ir,2)=q(i,j,k,ir)
            if(qp(i,j,k,ip,2)<smallp)qp(i,j,k,ip,2)=q(i,j,k,ip)
 #if NENER>0
            do irad=1,nener
@@ -837,7 +867,6 @@ subroutine trace2d(q,dq,qm,qp, &
            qm(i,j,k,iB,2) = BR
            qm(i,j,k,iC,2) = C + dCy
 #endif
-           if(qm(i,j,k,ir,2)<smallr)qm(i,j,k,ir,2)=q(i,j,k,ir)
            if(qm(i,j,k,ip,2)<smallp)qm(i,j,k,ip,2)=q(i,j,k,ip)
 #if NENER>0
            do irad=1,nener
@@ -910,37 +939,23 @@ subroutine trace2d(q,dq,qm,qp, &
            end do
 #endif
 #endif
+           ! Take the cell's state, but its magnetic field, on a face below smallr
+           if(min(minval(qp(i,j,k,ir,1:2)),minval(qm(i,j,k,ir,1:2)))<smallr)then
+              do idim=1,2
+                 if(qp(i,j,k,ir,idim)<smallr)then
+                    qp(i,j,k,ir:ip,idim)=q(i,j,k,ir:ip)
+                    qp(i,j,k,ie+1:nprim,idim)=q(i,j,k,ie+1:nprim)
+                 endif
+                 if(qm(i,j,k,ir,idim)<smallr)then
+                    qm(i,j,k,ir:ip,idim)=q(i,j,k,ir:ip)
+                    qm(i,j,k,ie+1:nprim,idim)=q(i,j,k,ie+1:nprim)
+                 endif
+              end do
+           endif
         end do
      end do
   end do
-
-#if NVAR>5+NENER
-  ! Passive scalars
-  do n = ie+nener+1, nprim_gas
-     do k = klo, khi
-        do j = jlo, jhi
-           do i = ilo, ihi
-              r   = q(i,j,k,n)          ! Cell centered values
-              u   = q(i,j,k,iu)
-              v   = q(i,j,k,iv)
-              drx = half*dq(i,j,k,n,1)  ! TVD slopes
-              dry = half*dq(i,j,k,n,2)
-              sr0 = -u*drx-v*dry        ! Source terms
-              r   = r + sr0*dtdx
-              qp(i,j,k,n,1) = r - drx   ! Right state
-              if(qp(i,j,k,n,1)<zero)qp(i,j,k,n,1)=q(i,j,k,n)
-              qm(i,j,k,n,1) = r + drx   ! Left state
-              if(qm(i,j,k,n,1)<zero)qm(i,j,k,n,1)=q(i,j,k,n)
-              qp(i,j,k,n,2) = r - dry   ! Top state
-              if(qp(i,j,k,n,2)<zero)qp(i,j,k,n,2)=q(i,j,k,n)
-              qm(i,j,k,n,2) = r + dry   ! Bottom state
-              if(qm(i,j,k,n,2)<zero)qm(i,j,k,n,2)=q(i,j,k,n)
-           end do
-        end do
-     end do
-  end do
-#endif
-
+ 
 #if NFLUID>0
   ! Dust fluids: pressureless predictor (+ mf_cs**2 isothermal term)
   do ifluid = 1, nfluid
@@ -948,57 +963,57 @@ subroutine trace2d(q,dq,qm,qp, &
      do k = klo, khi
         do j = jlo, jhi
            do i = ilo, ihi
-
+ 
               ! Cell centered values
               r = q(i,j,k,id  )
               u = q(i,j,k,id+1)
               v = q(i,j,k,id+2)
               w = q(i,j,k,id+3)
-
+ 
               ! TVD slopes in all directions
               drx = half*dq(i,j,k,id  ,1)
               dux = half*dq(i,j,k,id+1,1)
               dvx = half*dq(i,j,k,id+2,1)
               dwx = half*dq(i,j,k,id+3,1)
-
+ 
               dry = half*dq(i,j,k,id  ,2)
               duy = half*dq(i,j,k,id+1,2)
               dvy = half*dq(i,j,k,id+2,2)
               dwy = half*dq(i,j,k,id+3,2)
-
+ 
               ! Source terms (with transverse derivatives)
               sr0 = -u*drx-v*dry - (dux+dvy)*r
               su0 = -u*dux-v*duy - cs2_mf*drx/r
               sv0 = -u*dvx-v*dvy - cs2_mf*dry/r
               sw0 = -u*dwx-v*dwy
-
+ 
               ! Cell-centered predicted states
               r = r + sr0*dtdx
               u = u + su0*dtdx
               v = v + sv0*dtdx
               w = w + sw0*dtdx
-
+ 
               ! Right state at left interface
               qp(i,j,k,id  ,1) = r - drx
               qp(i,j,k,id+1,1) = u - dux
               qp(i,j,k,id+2,1) = v - dvx
               qp(i,j,k,id+3,1) = w - dwx
               if(qp(i,j,k,id,1)<smallr)qp(i,j,k,id,1)=q(i,j,k,id)
-
+ 
               ! Left state at right interface
               qm(i,j,k,id  ,1) = r + drx
               qm(i,j,k,id+1,1) = u + dux
               qm(i,j,k,id+2,1) = v + dvx
               qm(i,j,k,id+3,1) = w + dwx
               if(qm(i,j,k,id,1)<smallr)qm(i,j,k,id,1)=q(i,j,k,id)
-
+ 
               ! Top state at bottom interface
               qp(i,j,k,id  ,2) = r - dry
               qp(i,j,k,id+1,2) = u - duy
               qp(i,j,k,id+2,2) = v - dvy
               qp(i,j,k,id+3,2) = w - dwy
               if(qp(i,j,k,id,2)<smallr)qp(i,j,k,id,2)=q(i,j,k,id)
-
+ 
               ! Bottom state at top interface
               qm(i,j,k,id  ,2) = r + dry
               qm(i,j,k,id+1,2) = u + duy
@@ -1027,8 +1042,7 @@ subroutine trace2d(q,dq,qm,qp, &
      end do
   end do
 #endif
-
-
+ 
 end subroutine trace2d
 #endif
 !###########################################################
@@ -1049,7 +1063,7 @@ subroutine trace3d(q,dq,qm,qp, &
   use amr_commons, only: hydro_params_t
   use const
   implicit none
-
+ 
   real(kind=8)::dx, dt
   integer::iu1,iu2,ju1,ju2,ku1,ku2
   type(hydro_params_t)::params
@@ -1068,9 +1082,10 @@ subroutine trace3d(q,dq,qm,qp, &
   real(kind=8),DIMENSION(iu1:iu2,ju1:ju2,ku1:ku2,1:nprim,1:3)::qLT
   real(kind=8),DIMENSION(iu1:iu2,ju1:ju2,ku1:ku2,1:nprim,1:3)::qLB
 #endif
-
+ 
   ! declare local variables
   integer::i, j, k
+  integer::idim
 #if NVAR>5+NENER
   integer::n
 #endif
@@ -1087,7 +1102,7 @@ subroutine trace3d(q,dq,qm,qp, &
   real(kind=8)::A, B, C
   real(kind=8)::dBx, dCx
   real(kind=8)::dAy, dCy
-  real(kind=8)::dAz, dBz, dCz
+  real(kind=8)::dAz, dBz
   real(kind=8)::AL, AR, BL, BR, CL, CR
   real(kind=8)::dALy, dARy, dALz, dARz
   real(kind=8)::dBLx, dBRx, dBLz, dBRz
@@ -1127,7 +1142,7 @@ subroutine trace3d(q,dq,qm,qp, &
   jlo=MIN(1,ju1+1); jhi=MAX(1,ju2-1)
   klo=MIN(1,ku1+1); khi=MAX(1,ku2-1)
   ir=1; iu=2; iv=3; iw=4; ip=5
-
+ 
 #ifdef MHD
   iA=6; iB=7; iC=8
   DO k = klo, ku2
@@ -1138,13 +1153,13 @@ subroutine trace3d(q,dq,qm,qp, &
            B = 0.5*(bf(i,j,k-1,2)+bf(i,j,k,2))
            C = 0.5*(bf(i,j-1,k,3)+bf(i,j,k,3))
            Ex(i,j,k) = v*C-w*B
-
+ 
            u = 0.25*(q(i-1,j,k-1,iu)+q(i-1,j,k,iu)+q(i,j,k-1,iu)+q(i,j,k,iu))
            w = 0.25*(q(i-1,j,k-1,iw)+q(i-1,j,k,iw)+q(i,j,k-1,iw)+q(i,j,k,iw))
            A = 0.5*(bf(i,j,k-1,1)+bf(i,j,k,1))
            C = 0.5*(bf(i-1,j,k,3)+bf(i,j,k,3))
            Ey(i,j,k) = w*A-u*C
-
+ 
            u = 0.25*(q(i-1,j-1,k,iu)+q(i-1,j,k,iu)+q(i,j-1,k,iu)+q(i,j,k,iu))
            v = 0.25*(q(i-1,j-1,k,iv)+q(i-1,j,k,iv)+q(i,j-1,k,iv)+q(i,j,k,iv))
            A = 0.5*(bf(i,j-1,k,1)+bf(i,j,k,1))
@@ -1154,6 +1169,39 @@ subroutine trace3d(q,dq,qm,qp, &
      END DO
   END DO
 #endif
+#if NVAR>5+NENER
+  ! Passive scalars, first: the main loop puts the cell's on a face below smallr
+  do n = ie+nener+1, nprim_gas
+     do k = klo, khi
+        do j = jlo, jhi
+           do i = ilo, ihi
+              r   = q(i,j,k,n)         ! Cell centered values
+              u   = q(i,j,k,iu)
+              v   = q(i,j,k,iv)
+              w   = q(i,j,k,iw)
+              drx = half*dq(i,j,k,n,1) ! TVD slopes
+              dry = half*dq(i,j,k,n,2)
+              drz = half*dq(i,j,k,n,3)
+              sr0 = -u*drx-v*dry-w*drz ! Source terms
+              r   = r + sr0*dtdx
+              qp(i,j,k,n,1) = r - drx  ! Right state
+              if(qp(i,j,k,n,1)<zero)qp(i,j,k,n,1)=q(i,j,k,n)
+              qm(i,j,k,n,1) = r + drx  ! Left state
+              if(qm(i,j,k,n,1)<zero)qm(i,j,k,n,1)=q(i,j,k,n)
+              qp(i,j,k,n,2) = r - dry  ! Bottom state
+              if(qp(i,j,k,n,2)<zero)qp(i,j,k,n,2)=q(i,j,k,n)
+              qm(i,j,k,n,2) = r + dry  ! Upper state
+              if(qm(i,j,k,n,2)<zero)qm(i,j,k,n,2)=q(i,j,k,n)
+              qp(i,j,k,n,3) = r - drz  ! Front state
+              if(qp(i,j,k,n,3)<zero)qp(i,j,k,n,3)=q(i,j,k,n)
+              qm(i,j,k,n,3) = r + drz  ! Back state
+              if(qm(i,j,k,n,3)<zero)qm(i,j,k,n,3)=q(i,j,k,n)
+           end do
+        end do
+     end do
+  end do
+#endif
+ 
   do k = klo, khi
      do j = jlo, jhi
         do i = ilo, ihi
@@ -1165,41 +1213,41 @@ subroutine trace3d(q,dq,qm,qp, &
            BR = bf(i  ,j+1,k  ,2)
            CL = bf(i  ,j  ,k  ,3)
            CR = bf(i  ,j  ,k+1,3)
-
+ 
            ! Face centered TVD slopes in transverse direction
            dALy = half*dbf(i  ,j  ,k  ,1,1)
            dARy = half*dbf(i+1,j  ,k  ,1,1)
            dALz = half*dbf(i  ,j  ,k  ,1,2)
            dARz = half*dbf(i+1,j  ,k  ,1,2)
-
+ 
            dBLx = half*dbf(i  ,j  ,k  ,2,1)
            dBRx = half*dbf(i  ,j+1,k  ,2,1)
            dBLz = half*dbf(i  ,j  ,k  ,2,2)
            dBRz = half*dbf(i  ,j+1,k  ,2,2)
-
+ 
            dCLx = half*dbf(i  ,j  ,k  ,3,1)
            dCRx = half*dbf(i  ,j  ,k+1,3,1)
            dCLy = half*dbf(i  ,j  ,k  ,3,2)
            dCRy = half*dbf(i  ,j  ,k+1,3,2)
-
+ 
            ! Edge centered electric field Ex = vC-wB
            ELL = Ex(i,j  ,k  )
            ELR = Ex(i,j  ,k+1)
            ERL = Ex(i,j+1,k  )
            ERR = Ex(i,j+1,k+1)
-
+ 
            ! Edge centered electric field Ey = wA-uC
            FLL = Ey(i  ,j,k  )
            FLR = Ey(i  ,j,k+1)
            FRL = Ey(i+1,j,k  )
            FRR = Ey(i+1,j,k+1)
-
+ 
            ! Edge centered electric field Ez = uB-vA
            GLL = Ez(i  ,j  ,k)
            GLR = Ez(i  ,j+1,k)
            GRL = Ez(i+1,j  ,k)
            GRR = Ez(i+1,j+1,k)
-
+ 
            ! Face-centered predicted states
            sAL0 = + (GLR-GLL) - (FLR-FLL)
            sAR0 = + (GRR-GRL) - (FRR-FRL)
@@ -1207,7 +1255,7 @@ subroutine trace3d(q,dq,qm,qp, &
            sBR0 = - (GRR-GLR) + (ERR-ERL)
            sCL0 = + (FRL-FLL) - (ERL-ELL)
            sCR0 = + (FRR-FLR) - (ERR-ELR)
-
+ 
            AL = AL + sAL0*dtdx*half
            AR = AR + sAR0*dtdx*half
            BL = BL + sBL0*dtdx*half
@@ -1321,7 +1369,6 @@ subroutine trace3d(q,dq,qm,qp, &
            qp(i,j,k,iv,1) = v - dvx
            qp(i,j,k,iw,1) = w - dwx
            qp(i,j,k,ip,1) = p - dpx
-           if(qp(i,j,k,ir,1)<smallr)qp(i,j,k,ir,1)=q(i,j,k,ir)
            if(qp(i,j,k,ip,1)<smallp)qp(i,j,k,ip,1)=q(i,j,k,ip)
 #ifdef MHD
            qp(i,j,k,iA,1) = AL
@@ -1339,7 +1386,6 @@ subroutine trace3d(q,dq,qm,qp, &
            qm(i,j,k,iv,1) = v + dvx
            qm(i,j,k,iw,1) = w + dwx
            qm(i,j,k,ip,1) = p + dpx
-           if(qm(i,j,k,ir,1)<smallr)qm(i,j,k,ir,1)=q(i,j,k,ir)
            if(qm(i,j,k,ip,1)<smallp)qm(i,j,k,ip,1)=q(i,j,k,ip)
 #ifdef MHD
            qm(i,j,k,iA,1) = AR
@@ -1357,7 +1403,6 @@ subroutine trace3d(q,dq,qm,qp, &
            qp(i,j,k,iv,2) = v - dvy
            qp(i,j,k,iw,2) = w - dwy
            qp(i,j,k,ip,2) = p - dpy
-           if(qp(i,j,k,ir,2)<smallr)qp(i,j,k,ir,2)=q(i,j,k,ir)
            if(qp(i,j,k,ip,2)<smallp)qp(i,j,k,ip,2)=q(i,j,k,ip)
 #ifdef MHD
            qp(i,j,k,iA,2) = A - dAy
@@ -1375,7 +1420,6 @@ subroutine trace3d(q,dq,qm,qp, &
            qm(i,j,k,iv,2) = v + dvy
            qm(i,j,k,iw,2) = w + dwy
            qm(i,j,k,ip,2) = p + dpy
-           if(qm(i,j,k,ir,2)<smallr)qm(i,j,k,ir,2)=q(i,j,k,ir)
            if(qm(i,j,k,ip,2)<smallp)qm(i,j,k,ip,2)=q(i,j,k,ip)
 #ifdef MHD
            qm(i,j,k,iA,2) = A + dAy
@@ -1393,7 +1437,6 @@ subroutine trace3d(q,dq,qm,qp, &
            qp(i,j,k,iv,3) = v - dvz
            qp(i,j,k,iw,3) = w - dwz
            qp(i,j,k,ip,3) = p - dpz
-           if(qp(i,j,k,ir,3)<smallr)qp(i,j,k,ir,3)=q(i,j,k,ir)
            if(qp(i,j,k,ip,3)<smallp)qp(i,j,k,ip,3)=q(i,j,k,ip)
 #ifdef MHD
            qp(i,j,k,iA,3) = A - dAz
@@ -1411,7 +1454,6 @@ subroutine trace3d(q,dq,qm,qp, &
            qm(i,j,k,iv,3) = v + dvz
            qm(i,j,k,iw,3) = w + dwz
            qm(i,j,k,ip,3) = p + dpz
-           if(qm(i,j,k,ir,3)<smallr)qm(i,j,k,ir,3)=q(i,j,k,ir)
            if(qm(i,j,k,ip,3)<smallp)qm(i,j,k,ip,3)=q(i,j,k,ip)
 #ifdef MHD
            qm(i,j,k,iA,3) = A + dAz
@@ -1617,43 +1659,23 @@ subroutine trace3d(q,dq,qm,qp, &
            end do
 #endif
 #endif
+           ! Take the cell's state, but its magnetic field, on a face below smallr
+           if(min(minval(qp(i,j,k,ir,1:3)),minval(qm(i,j,k,ir,1:3)))<smallr)then
+              do idim=1,3
+                 if(qp(i,j,k,ir,idim)<smallr)then
+                    qp(i,j,k,ir:ip,idim)=q(i,j,k,ir:ip)
+                    qp(i,j,k,ie+1:nprim,idim)=q(i,j,k,ie+1:nprim)
+                 endif
+                 if(qm(i,j,k,ir,idim)<smallr)then
+                    qm(i,j,k,ir:ip,idim)=q(i,j,k,ir:ip)
+                    qm(i,j,k,ie+1:nprim,idim)=q(i,j,k,ie+1:nprim)
+                 endif
+              end do
+           endif
         end do
      end do
   end do
-
-#if NVAR>5+NENER
-  ! Passive scalars
-  do n = ie+nener+1, nprim_gas
-     do k = klo, khi
-        do j = jlo, jhi
-           do i = ilo, ihi
-              r   = q(i,j,k,n)         ! Cell centered values
-              u   = q(i,j,k,iu)
-              v   = q(i,j,k,iv)
-              w   = q(i,j,k,iw)
-              drx = half*dq(i,j,k,n,1) ! TVD slopes
-              dry = half*dq(i,j,k,n,2)
-              drz = half*dq(i,j,k,n,3)
-              sr0 = -u*drx-v*dry-w*drz ! Source terms
-              r   = r + sr0*dtdx
-              qp(i,j,k,n,1) = r - drx  ! Right state
-              if(qp(i,j,k,n,1)<zero)qp(i,j,k,n,1)=q(i,j,k,n)
-              qm(i,j,k,n,1) = r + drx  ! Left state
-              if(qm(i,j,k,n,1)<zero)qm(i,j,k,n,1)=q(i,j,k,n)
-              qp(i,j,k,n,2) = r - dry  ! Bottom state
-              if(qp(i,j,k,n,2)<zero)qp(i,j,k,n,2)=q(i,j,k,n)
-              qm(i,j,k,n,2) = r + dry  ! Upper state
-              if(qm(i,j,k,n,2)<zero)qm(i,j,k,n,2)=q(i,j,k,n)
-              qp(i,j,k,n,3) = r - drz  ! Front state
-              if(qp(i,j,k,n,3)<zero)qp(i,j,k,n,3)=q(i,j,k,n)
-              qm(i,j,k,n,3) = r + drz  ! Back state
-              if(qm(i,j,k,n,3)<zero)qm(i,j,k,n,3)=q(i,j,k,n)
-           end do
-        end do
-     end do
-  end do
-#endif
-
+ 
 #if NFLUID>0
   ! Dust fluids: pressureless predictor (+ mf_cs**2 isothermal term)
   do ifluid = 1, nfluid
@@ -1661,83 +1683,83 @@ subroutine trace3d(q,dq,qm,qp, &
      do k = klo, khi
         do j = jlo, jhi
            do i = ilo, ihi
-
+ 
               ! Cell centered values
               r = q(i,j,k,id  )
               u = q(i,j,k,id+1)
               v = q(i,j,k,id+2)
               w = q(i,j,k,id+3)
-
+ 
               ! TVD slopes in all 3 directions
               drx = half*dq(i,j,k,id  ,1)
               dux = half*dq(i,j,k,id+1,1)
               dvx = half*dq(i,j,k,id+2,1)
               dwx = half*dq(i,j,k,id+3,1)
-
+ 
               dry = half*dq(i,j,k,id  ,2)
               duy = half*dq(i,j,k,id+1,2)
               dvy = half*dq(i,j,k,id+2,2)
               dwy = half*dq(i,j,k,id+3,2)
-
+ 
               drz = half*dq(i,j,k,id  ,3)
               duz = half*dq(i,j,k,id+1,3)
               dvz = half*dq(i,j,k,id+2,3)
               dwz = half*dq(i,j,k,id+3,3)
-
+ 
               ! Source terms (including transverse derivatives)
               sr0 = -u*drx-v*dry-w*drz - (dux+dvy+dwz)*r
               su0 = -u*dux-v*duy-w*duz - cs2_mf*drx/r
               sv0 = -u*dvx-v*dvy-w*dvz - cs2_mf*dry/r
               sw0 = -u*dwx-v*dwy-w*dwz - cs2_mf*drz/r
-
+ 
               ! Cell-centered predicted states
               r = r + sr0*dtdx
               u = u + su0*dtdx
               v = v + sv0*dtdx
               w = w + sw0*dtdx
-
+ 
               ! Right state at left interface
               qp(i,j,k,id  ,1) = r - drx
               qp(i,j,k,id+1,1) = u - dux
               qp(i,j,k,id+2,1) = v - dvx
               qp(i,j,k,id+3,1) = w - dwx
               if(qp(i,j,k,id,1)<smallr)qp(i,j,k,id,1)=q(i,j,k,id)
-
+ 
               ! Left state at right interface
               qm(i,j,k,id  ,1) = r + drx
               qm(i,j,k,id+1,1) = u + dux
               qm(i,j,k,id+2,1) = v + dvx
               qm(i,j,k,id+3,1) = w + dwx
               if(qm(i,j,k,id,1)<smallr)qm(i,j,k,id,1)=q(i,j,k,id)
-
+ 
               ! Top state at bottom interface
               qp(i,j,k,id  ,2) = r - dry
               qp(i,j,k,id+1,2) = u - duy
               qp(i,j,k,id+2,2) = v - dvy
               qp(i,j,k,id+3,2) = w - dwy
               if(qp(i,j,k,id,2)<smallr)qp(i,j,k,id,2)=q(i,j,k,id)
-
+ 
               ! Bottom state at top interface
               qm(i,j,k,id  ,2) = r + dry
               qm(i,j,k,id+1,2) = u + duy
               qm(i,j,k,id+2,2) = v + dvy
               qm(i,j,k,id+3,2) = w + dwy
               if(qm(i,j,k,id,2)<smallr)qm(i,j,k,id,2)=q(i,j,k,id)
-
+ 
               ! Back state at front interface
               qp(i,j,k,id  ,3) = r - drz
               qp(i,j,k,id+1,3) = u - duz
               qp(i,j,k,id+2,3) = v - dvz
               qp(i,j,k,id+3,3) = w - dwz
               if(qp(i,j,k,id,3)<smallr)qp(i,j,k,id,3)=q(i,j,k,id)
-
+ 
               ! Front state at back interface
               qm(i,j,k,id  ,3) = r + drz
               qm(i,j,k,id+1,3) = u + duz
               qm(i,j,k,id+2,3) = v + dvz
               qm(i,j,k,id+3,3) = w + dwz
               if(qm(i,j,k,id,3)<smallr)qm(i,j,k,id,3)=q(i,j,k,id)
-
+ 
 #if MFPSCAL>0
               ! Dust passive scalars: advected with the dust velocity
               do ips = 1, mfpscal
@@ -1765,7 +1787,7 @@ subroutine trace3d(q,dq,qm,qp, &
      end do
   end do
 #endif
-
+ 
 end subroutine trace3d
 #endif
 !###########################################################
@@ -1806,8 +1828,10 @@ subroutine cmpflxm(qm,im1,im2,jm1,jm2,km1,km2, &
   integer::n
 #endif
   real(kind=8)::switch_llf_dmin,switch_llf_pmin,switch_solv,switch_solv_dens
+#ifdef MHD
   logical::switch_to_llf
-
+#endif
+ 
 #if NFLUID>0
   integer::ifluid,id
   real(kind=8),dimension(1:nvarspec)::qleft_mf,qright_mf,fgdnv_mf
@@ -1815,19 +1839,19 @@ subroutine cmpflxm(qm,im1,im2,jm1,jm2,km1,km2, &
   integer::ips
 #endif
 #endif
-
+ 
   riemann=params%riemann
   switch_llf_dmin=params%switch_llf_dmin
   switch_llf_pmin=params%switch_llf_pmin
   switch_solv=params%switch_solv
   switch_solv_dens=params%switch_solv_dens
-
+ 
   xdim=ln-1
-
+ 
   do k = klo, khi
      do j = jlo, jhi
         do i = ilo, ihi
-
+ 
            ! Left state
            qleft (1) = qm(i,j,k,1  ,xdim) ! Mass density
            qleft (2) = qm(i,j,k,ln ,xdim) ! Normal velocity
@@ -1862,7 +1886,7 @@ subroutine cmpflxm(qm,im1,im2,jm1,jm2,km1,km2, &
            qright(nprim_gas+1:nprim) = 0.0d0
 #endif
 #endif
-
+ 
 #ifndef MHD
            ! Solve hydro Riemann problem
            if(riemann.eq.solver_llf)then
@@ -1904,7 +1928,7 @@ subroutine cmpflxm(qm,im1,im2,jm1,jm2,km1,km2, &
               write(*,*)'unknown Riemann solver'
               stop
            end if
-
+ 
            ! Compute fluxes
            flx(i,j,k,1  ) = fgdnv(1) ! Mass density
            flx(i,j,k,ln ) = fgdnv(2) ! Normal momentum
@@ -1921,7 +1945,7 @@ subroutine cmpflxm(qm,im1,im2,jm1,jm2,km1,km2, &
            do n = ie+1, nprim_gas
               flx(i,j,k,n) = fgdnv(n)
            end do
-
+ 
 #if NFLUID>0
            ! Dust fluxes: one LLFd Riemann problem per dust fluid
            do ifluid = 1, nfluid
@@ -1960,18 +1984,18 @@ subroutine cmpflxm(qm,im1,im2,jm1,jm2,km1,km2, &
 #endif
            end do
 #endif
-
+ 
 #endif
            
            ! Normal velocity
            tmp(i,j,k,1) = half*(qleft(2)+qright(2))
            ! Internal energy flux
            tmp(i,j,k,2) = fgdnv(nprim+1)
-
+ 
         end do
      end do
   end do
-
+ 
 end subroutine cmpflxm
 !###########################################################
 !###########################################################
@@ -2015,62 +2039,62 @@ subroutine cmp_mag_flx(qRT,irt1,irt2,jrt1,jrt2,krt1,krt2, &
 #if NENER>0
   integer::irad
 #endif
-
+ 
   xdim = lor - 1
   riemann2d = params%riemann2d
-
+ 
   DO k = klo, khi
      DO j = jlo, jhi
         DO i = ilo, ihi
-
+ 
            ! Density
            qLL(1) = qRT(i,j,k,1,xdim)
            qRL(1) = qLT(i,j,k,1,xdim)
            qLR(1) = qRB(i,j,k,1,xdim)
            qRR(1) = qLB(i,j,k,1,xdim)
-
+ 
            ! First parallel velocity
            qLL(2) = qRT(i,j,k,lp1,xdim)
            qRL(2) = qLT(i,j,k,lp1,xdim)
            qLR(2) = qRB(i,j,k,lp1,xdim)
            qRR(2) = qLB(i,j,k,lp1,xdim)
-
+ 
            ! Second parallel velocity
            qLL(3) = qRT(i,j,k,lp2,xdim)
            qRL(3) = qLT(i,j,k,lp2,xdim)
            qLR(3) = qRB(i,j,k,lp2,xdim)
            qRR(3) = qLB(i,j,k,lp2,xdim)
-
+ 
            ! Orthogonal velocity
            qLL(4) = qRT(i,j,k,lor,xdim)
            qRL(4) = qLT(i,j,k,lor,xdim)
            qLR(4) = qRB(i,j,k,lor,xdim)
            qRR(4) = qLB(i,j,k,lor,xdim)
-
+ 
            ! Pressure
            qLL(5) = qRT(i,j,k,5,xdim)
            qRL(5) = qLT(i,j,k,5,xdim)
            qLR(5) = qRB(i,j,k,5,xdim)
            qRR(5) = qLB(i,j,k,5,xdim)
-
+ 
            ! First parallel magnetic field (enforce continuity)
            qLL(6) = half*(qRT(i,j,k,bp1,xdim)+qLT(i,j,k,bp1,xdim))
            qRL(6) = half*(qRT(i,j,k,bp1,xdim)+qLT(i,j,k,bp1,xdim))
            qLR(6) = half*(qRB(i,j,k,bp1,xdim)+qLB(i,j,k,bp1,xdim))
            qRR(6) = half*(qRB(i,j,k,bp1,xdim)+qLB(i,j,k,bp1,xdim))
-
+ 
            ! Second parallel magnetic field (enforce continuity)
            qLL(7) = half*(qRT(i,j,k,bp2,xdim)+qRB(i,j,k,bp2,xdim))
            qRL(7) = half*(qLT(i,j,k,bp2,xdim)+qLB(i,j,k,bp2,xdim))
            qLR(7) = half*(qRT(i,j,k,bp2,xdim)+qRB(i,j,k,bp2,xdim))
            qRR(7) = half*(qLT(i,j,k,bp2,xdim)+qLB(i,j,k,bp2,xdim))
-
+ 
            ! Orthogonal magnetic Field
            qLL(8) = qRT(i,j,k,bor,xdim)
            qRL(8) = qLT(i,j,k,bor,xdim)
            qLR(8) = qRB(i,j,k,bor,xdim)
            qRR(8) = qLB(i,j,k,bor,xdim)
-
+ 
 #if NENER>0
            ! Non-thermal energies
            do irad = 1,nener
@@ -2090,14 +2114,14 @@ subroutine cmp_mag_flx(qRT,irt1,irt2,jrt1,jrt2,krt1,krt2, &
            else
               call riemann2d_simple(qLL,qLR,qRL,qRR,E,params)
            endif
-
+ 
            ! Store EMF
            emf(i,j,k) = E
-
+ 
         end do
      end do
   end do
-
+ 
 end subroutine cmp_mag_flx
 #endif
 !###########################################################
@@ -2117,7 +2141,7 @@ subroutine ctoprim(uin,q,c,gravin, &
   use amr_commons, only: hydro_params_t
   use const
   implicit none
-
+ 
   real(kind=8)::dt
   integer::iu1,iu2,ju1,ju2,ku1,ku2
   type(hydro_params_t)::params
@@ -2129,7 +2153,7 @@ subroutine ctoprim(uin,q,c,gravin, &
   real(kind=8),dimension(iu1:iu2,ju1:ju2,ku1:ku2,1:ndim)::gravin
   real(kind=8),dimension(iu1:iu2,ju1:ju2,ku1:ku2,1:nprim)::q
   real(kind=8),dimension(iu1:iu2,ju1:ju2,ku1:ku2)::c
-
+ 
   real(kind=8)::eint, dtxhalf, oneoverrho
   real(kind=8)::ekin, erad, emag
   integer ::i, j, k
@@ -2148,14 +2172,14 @@ subroutine ctoprim(uin,q,c,gravin, &
 #endif
   real(kind=8)::smallr,smallc,smalle,gamma
   real(kind=8),dimension(1:nener+1)::gamma_rad
-
+ 
   gamma=params%gamma
   gamma_rad=params%gamma_rad
   smallr=params%smallr
   smallc=params%smallc
   smalle=smallc**2/gamma/(gamma-one)
   dtxhalf=dt*half
-
+ 
 #ifdef MHD
   ! Compute face-centered manetic field from left and right face fields
   do k = ku1, ku2
@@ -2202,28 +2226,28 @@ subroutine ctoprim(uin,q,c,gravin, &
   do k = ku1, ku2
      do j = ju1, ju2
         do i = iu1, iu2
-
+ 
            ! Compute density
            q(i,j,k,1) = max(uin(i,j,k,1),smallr)
-
+ 
            ! Compute velocities
            oneoverrho = one/q(i,j,k,1)
            q(i,j,k,2) = uin(i,j,k,2)*oneoverrho
            q(i,j,k,3) = uin(i,j,k,3)*oneoverrho
            q(i,j,k,4) = uin(i,j,k,4)*oneoverrho
-
+ 
            ! Compute kinetic energy
            ekin =        half*q(i,j,k,1)*q(i,j,k,2)**2
            ekin = ekin + half*q(i,j,k,1)*q(i,j,k,3)**2
            ekin = ekin + half*q(i,j,k,1)*q(i,j,k,4)**2
-
+ 
            emag = zero
 #ifdef MHD
            ! Compute cell centered magnetic field
            q(i,j,k,6) = half*(bin(i,j,k,1)+bin(i,j,k,4))
            q(i,j,k,7) = half*(bin(i,j,k,2)+bin(i,j,k,5))
            q(i,j,k,8) = half*(bin(i,j,k,3)+bin(i,j,k,6))
-
+ 
            ! Compute magnetic energy
            emag = emag + half*q(i,j,k,6)**2
            emag = emag + half*q(i,j,k,7)**2
@@ -2240,7 +2264,7 @@ subroutine ctoprim(uin,q,c,gravin, &
            ! Compute thermal pressure
            eint = MAX(uin(i,j,k,5)-ekin-erad-emag,smalle*q(i,j,k,1))
            q(i,j,k,5) = (gamma-one)*eint
-
+ 
            ! Compute thermal sound speed
            c(i,j,k)=gamma*q(i,j,k,5)
 #if NENER>0
@@ -2249,7 +2273,7 @@ subroutine ctoprim(uin,q,c,gravin, &
            enddo
 #endif
            c(i,j,k)=sqrt(c(i,j,k)*oneoverrho)
-
+ 
            ! Gravity predictor step
            q(i,j,k,2) = q(i,j,k,2) + gravin(i,j,k,1)*dtxhalf
 #if NDIM>1
@@ -2261,7 +2285,7 @@ subroutine ctoprim(uin,q,c,gravin, &
         end do
      end do
   end do
-
+ 
 #if NVAR>5+NENER
   ! Passive scalar
   do n = 1, nvar_gas-5-nener
@@ -2275,7 +2299,7 @@ subroutine ctoprim(uin,q,c,gravin, &
      end do
   end do
 #endif
-
+ 
 #if NFLUID>0
   ! Dust primitive variables: rho_d, v_d (gas index + ie-5)
   do ifluid = 1, nfluid
@@ -2305,8 +2329,8 @@ subroutine ctoprim(uin,q,c,gravin, &
      end do
   end do
 #endif
-
-
+ 
+ 
 end subroutine ctoprim
 !###########################################################
 !###########################################################
@@ -2338,24 +2362,25 @@ subroutine uslope(q,dq, &
   integer::idim, di, dj, dk
   integer::ilo, ihi, jlo, jhi, klo, khi
   real(kind=8)::dsgn, dlim, dcen, dlft, drgt, slop
-  real(kind=8)::vmin,vmax
 #if NDIM==2
+  real(kind=8)::vmin,vmax
   real(kind=8)::dfll,dflm,dflr,dfml,dfmm,dfmr,dfrl,dfrm,dfrr
   real(kind=8)::dfx,dfy,dff
 #endif
 #if NDIM==3
+  real(kind=8)::vmin,vmax
   real(kind=8)::dflll,dflml,dflrl,dfmll,dfmml,dfmrl,dfrll,dfrml,dfrrl
   real(kind=8)::dfllm,dflmm,dflrm,dfmlm,dfmmm,dfmrm,dfrlm,dfrmm,dfrrm
   real(kind=8)::dfllr,dflmr,dflrr,dfmlr,dfmmr,dfmrr,dfrlr,dfrmr,dfrrr
   real(kind=8)::dfx,dfy,dfz,dff
 #endif
-
+ 
   ilo=MIN(1,iu1+1); ihi=MAX(1,iu2-1)
   jlo=MIN(1,ju1+1); jhi=MAX(1,ju2-1)
   klo=MIN(1,ku1+1); khi=MAX(1,ku2-1)
   slope_type=params%slope_type
   slope_mag_type=params%slope_mag_type
-
+ 
 #if NDIM==1
   if(slope_type==0)then
      dq = zero
@@ -2422,7 +2447,7 @@ subroutine uslope(q,dq, &
      end do
   end if
 #endif
-
+ 
 #if NDIM==2
   if(slope_type==0)then
      dq = zero
@@ -2467,22 +2492,22 @@ subroutine uslope(q,dq, &
                  dfrl = q(i+1,j-1,k,n)-q(i,j,k,n)
                  dfrm = q(i+1,j  ,k,n)-q(i,j,k,n)
                  dfrr = q(i+1,j+1,k,n)-q(i,j,k,n)
-
+ 
                  vmin = min(dfll,dflm,dflr,dfml,dfmm,dfmr,dfrl,dfrm,dfrr)
                  vmax = max(dfll,dflm,dflr,dfml,dfmm,dfmr,dfrl,dfrm,dfrr)
-
+ 
                  dfx  = half*(q(i+1,j,k,n)-q(i-1,j,k,n))
                  dfy  = half*(q(i,j+1,k,n)-q(i,j-1,k,n))
                  dff  = half*(abs(dfx)+abs(dfy))
-
+ 
                  if(dff>zero)then
                     slop = min(one,min(abs(vmin),abs(vmax))/dff)
                  else
                     slop = one
                  endif
-
+ 
                  dlim = slop
-
+ 
                  dq(i,j,k,n,1) = dlim*dfx
                  dq(i,j,k,n,2) = dlim*dfy
               end do
@@ -2493,7 +2518,7 @@ subroutine uslope(q,dq, &
      write(*,*)'Unknown slope type',dx,dt
      stop
   endif
-
+ 
 #ifdef MHD
   if (slope_mag_type==0) then
      dbf = zero
@@ -2534,7 +2559,7 @@ subroutine uslope(q,dq, &
   endif
 #endif
 #endif
-
+ 
 #if NDIM==3
   if(slope_type==0)then
      dq = zero
@@ -2627,7 +2652,7 @@ subroutine uslope(q,dq, &
                  dfrll = q(i+1,j-1,k-1,n)-q(i,j,k,n)
                  dfrml = q(i+1,j  ,k-1,n)-q(i,j,k,n)
                  dfrrl = q(i+1,j+1,k-1,n)-q(i,j,k,n)
-
+ 
                  dfllm = q(i-1,j-1,k  ,n)-q(i,j,k,n)
                  dflmm = q(i-1,j  ,k  ,n)-q(i,j,k,n)
                  dflrm = q(i-1,j+1,k  ,n)-q(i,j,k,n)
@@ -2637,7 +2662,7 @@ subroutine uslope(q,dq, &
                  dfrlm = q(i+1,j-1,k  ,n)-q(i,j,k,n)
                  dfrmm = q(i+1,j  ,k  ,n)-q(i,j,k,n)
                  dfrrm = q(i+1,j+1,k  ,n)-q(i,j,k,n)
-
+ 
                  dfllr = q(i-1,j-1,k+1,n)-q(i,j,k,n)
                  dflmr = q(i-1,j  ,k+1,n)-q(i,j,k,n)
                  dflrr = q(i-1,j+1,k+1,n)-q(i,j,k,n)
@@ -2647,31 +2672,31 @@ subroutine uslope(q,dq, &
                  dfrlr = q(i+1,j-1,k+1,n)-q(i,j,k,n)
                  dfrmr = q(i+1,j  ,k+1,n)-q(i,j,k,n)
                  dfrrr = q(i+1,j+1,k+1,n)-q(i,j,k,n)
-
+ 
                  vmin = min(dflll,dflml,dflrl,dfmll,dfmml,dfmrl,dfrll,dfrml,dfrrl, &
                       &     dfllm,dflmm,dflrm,dfmlm,dfmmm,dfmrm,dfrlm,dfrmm,dfrrm, &
                       &     dfllr,dflmr,dflrr,dfmlr,dfmmr,dfmrr,dfrlr,dfrmr,dfrrr)
                  vmax = max(dflll,dflml,dflrl,dfmll,dfmml,dfmrl,dfrll,dfrml,dfrrl, &
                       &     dfllm,dflmm,dflrm,dfmlm,dfmmm,dfmrm,dfrlm,dfrmm,dfrrm, &
                       &     dfllr,dflmr,dflrr,dfmlr,dfmmr,dfmrr,dfrlr,dfrmr,dfrrr)
-
+ 
                  dfx  = half*(q(i+1,j,k,n)-q(i-1,j,k,n))
                  dfy  = half*(q(i,j+1,k,n)-q(i,j-1,k,n))
                  dfz  = half*(q(i,j,k+1,n)-q(i,j,k-1,n))
                  dff  = half*(abs(dfx)+abs(dfy)+abs(dfz))
-
+ 
                  if(dff>zero)then
                     slop = min(one,min(abs(vmin),abs(vmax))/dff)
                  else
                     slop = one
                  endif
-
+ 
                  dlim = slop
-
+ 
                  dq(i,j,k,n,1) = dlim*dfx
                  dq(i,j,k,n,2) = dlim*dfy
                  dq(i,j,k,n,3) = dlim*dfz
-
+ 
               end do
            end do
         end do
@@ -2680,7 +2705,7 @@ subroutine uslope(q,dq, &
      write(*,*)'Unknown slope type',dx,dt
      stop
   endif
-
+ 
 #ifdef MHD
   if(slope_mag_type==0)then
      dbf = zero
@@ -2766,7 +2791,7 @@ subroutine uslope(q,dq, &
   endif
 #endif
 #endif
-
+ 
   ! Limit the slope of the normal velocity so that the momentum at a face, in the frame of
   ! the cell, does not exceed that of the neighbor: rho*dq/2 <= rho_nbor*|u_nbor-u|.
   ! Without this bound, a thin dense layer between two supersonic flows (isothermal or
@@ -2792,7 +2817,7 @@ subroutine uslope(q,dq, &
         end do
      end do
   end if
-
+ 
 end subroutine uslope
 !###########################################################
 !###########################################################
@@ -2811,13 +2836,13 @@ subroutine cmpdivu(q,div,dx,&
   integer::if1,if2,jf1,jf2,kf1,kf2
   real(kind=8),dimension(iu1:iu2,ju1:ju2,ku1:ku2,1:nprim)::q
   real(kind=8),dimension(if1:if2,jf1:jf2,kf1:kf2)::div
-
+ 
   integer::i, j, k
   real(kind=8)::fact
   real(kind=8)::ux, vy, wz
-
+ 
   fact=half**(ndim-1)/dx
-
+ 
   do k = kf1, kf2
      do j = jf1, jf2
         do i = if1, if2
@@ -2839,11 +2864,11 @@ subroutine cmpdivu(q,div,dx,&
                 &      q(i-1,j-1,k  ,4) - q(i-1,j-1,k-1,4))
 #endif
            div(i,j,k) = ux + vy + wz
-
+ 
         end do
      end do
   end do
-
+ 
 end subroutine cmpdivu
 !###########################################################
 !###########################################################
@@ -2869,12 +2894,12 @@ subroutine cmpdiff(uin,flux,div,dt,&
 #endif
   real(kind=8),dimension(if1:if2,jf1:jf2,kf1:kf2,1:nprim,1:ndim)::flux
   real(kind=8),dimension(if1:if2,jf1:jf2,kf1:kf2)::div
-
+ 
   integer::i, j, k, n
   real(kind=8)::fact,div1
-
+ 
   fact=half**(ndim-1)
-
+ 
   do n = 1, nprim
      do k = kf1, MAX(kf1,ku2-2)
         do j = jf1, MAX(jf1, ju2-2)
@@ -2899,7 +2924,7 @@ subroutine cmpdiff(uin,flux,div,dt,&
            end do
         end do
      end do
-
+ 
 #if NDIM>1
      do k = kf1, MAX(kf1,ku2-2)
         do j = jf1, jf2
@@ -2923,7 +2948,7 @@ subroutine cmpdiff(uin,flux,div,dt,&
         end do
      end do
 #endif
-
+ 
 #if NDIM>2
      do k = kf1, kf2
         do j = ju1+2, ju2-2
@@ -2943,9 +2968,9 @@ subroutine cmpdiff(uin,flux,div,dt,&
         end do
      end do
 #endif
-
+ 
   end do
-
+ 
 end subroutine cmpdiff
 !###########################################################
 !###########################################################
@@ -2967,12 +2992,12 @@ subroutine cmpcurrent(bf,emfx,emfy,emfz,dx,dt,iu1,iu2,ju1,ju2,ku1,ku2,if1,if2,jf
   real(kind=8)::fact
   integer::i,j,k
   integer::ilo,ihi,jlo,jhi,klo,khi
-
+ 
   ilo=iu1+2; ihi=iu2-2
   jlo=ju1+2; jhi=ju2-2
   klo=ku1+2; khi=ku2-2
   fact=etamag*dt/dx/dx
-
+ 
   ! Edge along x-axis
   do k=kf1,kf2
      do j=jf1,jf2
@@ -2983,7 +3008,7 @@ subroutine cmpcurrent(bf,emfx,emfy,emfz,dx,dt,iu1,iu2,ju1,ju2,ku1,ku2,if1,if2,jf
         enddo
      enddo
   enddo
-
+ 
   ! Edge along y-axis
   do k=kf1,kf2
      do j=jlo,jhi
@@ -2994,7 +3019,7 @@ subroutine cmpcurrent(bf,emfx,emfy,emfz,dx,dt,iu1,iu2,ju1,ju2,ku1,ku2,if1,if2,jf
         enddo
      enddo
   enddo
-
+ 
   ! Edge along z-axis
   do k=klo,khi
      do j=jf1,jf2
@@ -3005,7 +3030,7 @@ subroutine cmpcurrent(bf,emfx,emfy,emfz,dx,dt,iu1,iu2,ju1,ju2,ku1,ku2,if1,if2,jf
         enddo
      enddo
   enddo
-
+ 
 end subroutine cmpcurrent
 !###########################################################
 !###########################################################

@@ -122,6 +122,8 @@ subroutine m_read_params(pst)
   logical::output_grav=.true. ! Output gravity data in regular dumps (default: true)
   logical::output_hydro=.true.! Output hydro data in regular dumps (default: true)
   logical::output_amr=.true.  ! Output AMR data in regular dumps (default: true)
+  character(LEN=10)::output_sort='none' ! Output sort: none or hilbert
+  integer::hilbert_chunk=65536 ! Octs or particles per chunk in .hilbert index files
 
   ! Output times
   real(kind=8),dimension(1:MAXOUT)::aout=1.1  ! Output expansion factors
@@ -507,7 +509,7 @@ subroutine m_read_params(pst)
   real(kind=8) ::mu_mol=1.2195d0  ! Mean molecular weight (std ISM value)
   real(kind=8) ::X_H=0.7600d0     !                Hydrogen mass fraction
   real(kind=8) ::Y_He=0.2400d0    !                  Helium mass fraction
-  integer::iIons,ixHI=0,ixHII=0,ixHeII=0,ixHeIII=0 !   Ionization indices
+  integer::iIons=0,ixHI=0,ixHII=0,ixHeII=0,ixHeIII=0 !   Ionization indices
 #ifdef DO_RTZ
   integer::element_first_idx(1:27)       !  Start idx of elements in uold
   integer::molecules_first_idx(1:3)     !  Start idx of molecules in uold
@@ -684,7 +686,8 @@ subroutine m_read_params(pst)
   namelist/output_params/foutput,aout,tout,nlanding,output_mode &
        & ,tend,delta_tout,aend,delta_aout,gadget_output &
        & ,run_time_hrs,bkp_time_hrs,bkp_last_min,bkp_modulo,nfile &
-       & ,output_part,output_grav,output_hydro,output_amr
+       & ,output_part,output_grav,output_hydro,output_amr &
+       & ,output_sort,hilbert_chunk
   ! Trajectory output parameters
   namelist/traj_params/ntrajectories,trajectories
   ! AMR grid basic parameters
@@ -1024,6 +1027,14 @@ subroutine m_read_params(pst)
      write(*,*)'levelmax should not be lower than levelmin'
      nml_ok=.false.
   end if
+  if(output_sort/='none'.and.output_sort/='hilbert')then
+     write(*,*)'Error: output_sort must be none or hilbert'
+     nml_ok=.false.
+  endif
+  if(output_sort=='hilbert'.and.hilbert_chunk<1)then
+     write(*,*)'Error: hilbert_chunk must be >= 1'
+     nml_ok=.false.
+  endif
   if(da_over_a_max<=0d0)then
      write(*,*)'Error in the namelist:'
      write(*,*)'da_over_a_max should be positive'
@@ -1695,13 +1706,29 @@ subroutine m_read_params(pst)
      nml_ok=.false.
   endif
 #endif
-
-#ifdef _CUDA
-  ! The GPU has no cell-grouped mechanical feedback
-  if(mechanical_feedback_kimm)then
-     write(*,*)'Error: mechanical_feedback_kimm is not supported on GPU'
+#if defined(HYDRO) && !defined(TRCFLX)
+  ! Monte Carlo tracers move with the mass fluxes recorded by TRCFLX
+  if(trac.and.trac_interpolation_scheme==0)then
+     write(*,*)'Error: trac_interpolation_scheme=0 (Monte Carlo tracers) needs TRCFLX=1'
      nml_ok=.false.
   endif
+#endif
+  if(trac)then
+     if(trac_interpolation_scheme<0.or.trac_interpolation_scheme>7)then
+        write(*,*)'Error: trac_interpolation_scheme must be between 0 and 7'
+        write(*,*)'Currently trac_interpolation_scheme=',trac_interpolation_scheme
+        nml_ok=.false.
+     endif
+#if NDIM<3
+     ! The Ito Monte Carlo and SGS turbulence weights are only written for 3D
+     if(trac_interpolation_scheme>=4.and.trac_interpolation_scheme<=7)then
+        write(*,*)'Error: trac_interpolation_scheme=4 to 7 needs NDIM=3'
+        nml_ok=.false.
+     endif
+#endif
+  endif
+
+#ifdef _CUDA
   ! The GPU sink evolution does not provide the high frequency sink dump
   if(sink.and.sink_delta_tout>0)then
      write(*,*)'Error: sink_delta_tout>0 (high frequency sink dump) is not supported on GPU'
@@ -1723,6 +1750,11 @@ subroutine m_read_params(pst)
      write(*,*)'Error: a non-periodic box (periodic=.false. or nbound>0) is not supported on GPU'
      nml_ok=.false.
   endif
+  ! Without cache lines a single rank makes no ghost octs at refinement boundaries
+  if(s%g%ncpu==1.and.nlevelmax>levelmin.and.ncachemax<=0.and.(hydro.or.rt.or.cr))then
+     write(*,*)'Error: AMR runs with hydro, RT or CR on a single GPU rank need ncachemax>0'
+     nml_ok=.false.
+  endif
   if(s%g%ncpu>1)then
      if(.not.hydro.or.pic.or.poisson.or.rt.or.cr.or.star.or.sink.or.trac.or.dust.or.merger_tree &
           & .or.clump_finder.or.clump_only.or.movie.or.lightcone.or.s%r%core)then
@@ -1733,11 +1765,15 @@ subroutine m_read_params(pst)
         write(*,*)'Error: dual energy, SGS, non-thermal energies and non-equilibrium chemistry need one rank on GPU'
         nml_ok=.false.
      endif
-     if(nlevelmax>levelmin.or.geom/=1.or.ndim/=3.or.nhilbert/=1)then
-        write(*,*)'Error: on several ranks, the GPU requires a uniform 3D Cartesian grid and NHILBERT=1'
+     if(geom/=1.or.ndim/=3.or.nhilbert/=1)then
+        write(*,*)'Error: on several ranks, the GPU requires a 3D Cartesian grid and NHILBERT=1'
         nml_ok=.false.
      endif
 #ifdef MHD
+     if(nlevelmax>levelmin)then
+        write(*,*)'Error: on several ranks, the GPU runs MHD on a uniform grid only'
+        nml_ok=.false.
+     endif
      if(etamag/=0.0d0.or.eta_ohm/=0.0d0.or.eta_ad/=0.0d0)then
         write(*,*)'Error: non-ideal MHD coefficients are supported on one MPI rank only on GPU'
         nml_ok=.false.
@@ -1751,11 +1787,6 @@ subroutine m_read_params(pst)
   ! The CUDA UCT solvers need room for face products.
   if(riemann(1:4)=='uct-'.and.uct_chunk_octs<1)then
      write(*,*)'Error: uct_chunk_octs must be positive'
-     nml_ok=.false.
-  endif
-  ! The UCT face products are not exchanged between ranks, and PAPER has no UCT kernel
-  if(riemann(1:4)=='uct-'.and.s%g%ncpu>1)then
-     write(*,*)'Error: riemann=',trim(riemann),' is supported on one MPI rank only on GPU'
      nml_ok=.false.
   endif
 #ifdef PAPER
@@ -2012,6 +2043,8 @@ subroutine m_read_params(pst)
   s%r%output_grav=output_grav
   s%r%output_hydro=output_hydro
   s%r%output_amr=output_amr
+  s%r%output_sort=output_sort
+  s%r%hilbert_chunk=hilbert_chunk
 
   s%r%levelmin=levelmin
   s%r%nlevelmax=nlevelmax

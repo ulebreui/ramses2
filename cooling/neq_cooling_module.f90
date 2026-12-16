@@ -64,9 +64,9 @@ SUBROUTINE neq_set_model(r, tables, h, omegab, omega0, omegaL, astart_sim, T2_si
      STOP
   endif
   aend=astart_sim
-  dasura=0.02d0
+  dasura=0.002d0
   Ha = 1d7 * h / Mpc2cm                                          &
-       * HsurH0(1d0/astart-1d0, omega0, omegaL, 1d0-omega0-omegaL)
+       * HsurH0(1d0/astart-1d0, omega0, omegaL, omegaR_h2/h**2)
 
 !  call init_UV_background
   call init_coolrates_tables(r, tables, astart, Ha)
@@ -79,7 +79,7 @@ SUBROUTINE neq_set_model(r, tables, h, omegab, omega0, omegaL, astart_sim, T2_si
 
   ! Set the a-dependent rates to astart_sim
   Ha = 1d7 * h / Mpc2cm                                          &
-       * HsurH0(1d0/astart_sim-1d0, omega0, omegaL, 1d0-omega0-omegaL)
+       * HsurH0(1d0/astart_sim-1d0, omega0, omegaL, omegaR_h2/h**2)
   call update_coolrates_tables(r, tables, astart_sim, Ha)
   T2_sim=T2end
 
@@ -307,7 +307,7 @@ contains
     real(kind=8):: G0, eff_peh, cdex
     real(kind=8):: fluxMag, mom_fact
 #endif
-    real(kind=8):: rho, ncr, Cpeebles, fHm, bHm
+    real(kind=8):: rho, ncr, Cpeebles, Crec, fHm, bHm
     logical:: newAtomicCons=.true.
     !-----------------------------------------------------------------------
     associate(ixHI=>r%ixHi,ixHII=>r%ixHII,ixHeII=>r%ixHeII,ixHeIII=>r%ixHeIII)
@@ -319,6 +319,10 @@ contains
 #endif
     dt_ok=.false.
     nHe=0.25*nH(icell)*r%Y_He/r%X_H       ! Helium number density
+    xHeI=0d0
+#ifdef DO_RT
+    G0=0d0; eff_peh=0d0
+#endif
     ! U contains the original values, dU the updated ones
     dT2 = T2(icell) ; dXion(:) = xion(:,icell)
 #ifdef DO_RT
@@ -659,14 +663,17 @@ contains
         + inp_coolrates_table(tables,tables%tbl_beta_cmb_HI, TK,.false.) &
         / (8.2206d0 + 1d0 / (nN(ixHII)                                   &
         * inp_coolrates_table(tables,tables%tbl_beta_ly_red, TK,.false.))))
+    ! Fudge factor on case B recombination where C < 1, as on its photoionization
+    Crec = Cpeebles
+    if(Cpeebles < 1d0) Crec = recfast_fudge * Cpeebles
                             ! Recombination rates, C applies to case B only
     if(r%rt_otsa .or. .not. r%rt_advect) then
        alpha(ixHII) = inp_coolrates_table(tables,tables%tbl_AlphaB_HII, TK,.false.) &
-                    * Cpeebles
+                    * Crec
     else
        alpha(ixHII) = inp_coolrates_table(tables,tables%tbl_AlphaA_HII, TK,.false.) &
                     - inp_coolrates_table(tables,tables%tbl_AlphaB_HII, TK,.false.) &
-                    * (1d0 - Cpeebles)
+                    * (1d0 - Crec)
     endif
     beta(ixHII) = inp_coolrates_table(tables,tables%tbl_Beta_HI, TK,.false.) ! Coll.ion.rate
     cr = alpha(ixHII) * ne * dxion(ixHII) + 2. * de * dxH2    !HI creation
@@ -959,11 +966,11 @@ SUBROUTINE cmp_chem_eq(r, tables, TK, nH, t_rad_spec, nSpec, mu, Zsol)
   real(kind=8),dimension(nion),intent(in)::t_rad_spec
   real(kind=8),dimension(1:7),intent(out)::nSpec
   !------------------------------------------------------------------------
-  real(kind=8)::nHe, nTot
+  real(kind=8)::nHe=0, nTot
   real(kind=8)::n_H2, n_HI, n_HII, n_HEI, n_HEII, n_HEIII, n_E, n_E_min
   real(kind=8)::g_H2=0,   g_HI=0,    g_HEI=0, g_HEII=0,  g_cmb_HI=0   ! Photoion/dissoc
   real(kind=8)::aZ_H2=0,  aGP_H2=0,  a_HI=0,  a_HEI=0,   a_HEII=0  ! Formation
-  real(kind=8)::b_H2HI=0, b_H2H2=0,  b_H3B,   b_HI=0,    b_HEI=0, b_HEII=0!Col
+  real(kind=8)::b_H2HI=0, b_H2H2=0,  b_H3B=0, b_HI=0,    b_HEI=0, b_HEII=0!Col
   real(kind=8)::b_Hm=0,   fHm=0                                  ! CMB
   real(kind=8)::C_HII=0,  C_H2=0,    D_H2=0,  f_HII=0,   f_H2=0  ! Cre & destr
   real(kind=8)::D_HEI=0,  C_HEIII=0, f_HeI=0, f_HeIII=0, f_dust=0! Cre & destr
@@ -1134,12 +1141,12 @@ SUBROUTINE neq_evol_single_cell(r, tables, astart, aend, dasura, &
   do while (aexp < aend)
 !     call update_UVrates(aexp)
      call update_coolrates_tables(r, tables, aexp, 1d7 * h / Mpc2cm      &
-         * HsurH0(1d0/dble(aexp)-1d0, omega0, omegaL, 1.0d0-omega0-omegaL))! Update Compton heating
+         * HsurH0(1d0/dble(aexp)-1d0, omega0, omegaL, omegaR_h2/h**2))! Update Compton heating
 
-     daexp = dasura*aexp
+     daexp = min(dasura*aexp, aend-aexp)
      dt_cool = daexp                                                     &
              / (aexp * 1d7 * h / Mpc2cm)                               &
-             / HsurH0(1.0/dble(aexp)-1.,omega0,omegaL,1.-omega0-omegaL)
+             / HsurH0(1.0/dble(aexp)-1.,omega0,omegaL,omegaR_h2/h**2)
 
      nH(1) = nH_com/aexp**3
      T2(1) = T2(1)/aexp**2
@@ -1152,7 +1159,7 @@ SUBROUTINE neq_evol_single_cell(r, tables, astart, aend, dasura, &
      aexp = aexp + daexp
      if (if_write_result) write(*,'(4(1pe10.3))')aexp,nH(1),T2_com*mu/aexp**2,n_spec(1)/nH(1)
   end do
-  T2end = T2(1)/(aexp-daexp)**2
+  T2end = T2(1)/aexp**2
   xend(1:nion) = xion(1:nion,1)
   ne = (n_spec(3)+(n_spec(5)+2.*n_spec(6))*0.25*r%Y_He/r%X_H)
 
@@ -1162,11 +1169,12 @@ end subroutine neq_evol_single_cell
 
 !XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 FUNCTION HsurH0(z,omega0,omegaL,OmegaR)
+  ! H(z)/H0 with matter, Lambda, radiation and the curvature that closes them
   !-------------------------------------------------------------------------
   implicit none
   real(kind=8) :: HsurH0,z,omega0,omegaL,omegaR
   !-------------------------------------------------------------------------
-  HsurH0=sqrt(Omega0*(1d0+z)**3+OmegaR*(1d0+z)**2+OmegaL)
+  HsurH0=sqrt(Omega0*(1d0+z)**3+(1d0-Omega0-OmegaL-OmegaR)*(1d0+z)**2+OmegaL+OmegaR*(1d0+z)**4)
 END FUNCTION HsurH0
 
 !=========================================================================
@@ -1175,7 +1183,9 @@ subroutine update_UV_rates(r, tables, aexp)
   ! photoheating [erg s-1] rates per neutral species, switched on below
   ! z_reion. Off with DO_RT: the UV field is then left to the RT itself.
   !-------------------------------------------------------------------------
+#ifndef DO_RT
   use photoionization_UVB_module, only: update_UVB, HM12_UVB_z
+#endif
   implicit none
   type(run_t)::r
   type(neq_cooling_t)::tables
@@ -1184,8 +1194,8 @@ subroutine update_UV_rates(r, tables, aexp)
   real(kind=8)::z
   !-------------------------------------------------------------------------
   tables%UVrates=0d0
-#ifndef DO_RT
   z=1d0/aexp-1d0
+#ifndef DO_RT
   if(.not.r%haardt_madau .or. z>=r%z_reion)return
   call update_UVB(z)                         ! Zero above the last HM12 redshift
   tables%UVrates(r%ixHII,:)=HM12_UVB_z(1,1,:)     ! HI   -> HII

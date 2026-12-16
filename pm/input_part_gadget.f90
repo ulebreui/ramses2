@@ -101,9 +101,9 @@ subroutine input_part_gadget(s,mstar,mgas,mhalo,npart_star,npart_gas,npart_halo)
   ! Read particles positions and velocities from a Ramses
   ! restart file and allocate particle-based arrays.
   !------------------------------------------------------------
-  integer::ipart,i,j,k,idim,nrest,id
+  integer::i,j,k,nrest,id
   integer::npart,nhalo,ngas,nstar,ihalo,igas,istar
-  integer::type_index,kpart
+  integer::kpart
   integer::dummy_int,blck_size,jump_blck,blck_cnt,stat
   integer::head_blck,pos_blck,vel_blck,id_blck,mass_blck,u_blck,metal_blck,age_blck
   integer::head_size,pos_size,vel_size,id_size,mass_size,u_size,metal_size,age_size
@@ -115,6 +115,8 @@ subroutine input_part_gadget(s,mstar,mgas,mhalo,npart_star,npart_gas,npart_halo)
   logical::file_exist,skip(6)
 
   associate(r=>s%r,g=>s%g,m=>s%m,p=>s%p,gas=>s%gas,mdl=>s%mdl,star=>s%star)
+
+  ihalo=0; istar=0
 
   ! Reading header of the Gadget file
   ! Check the length of the joined initfile/ic_file path
@@ -414,6 +416,7 @@ subroutine input_part_gadget(s,mstar,mgas,mhalo,npart_star,npart_gas,npart_halo)
      else
         istar=istar+nrest
      endif
+     ipbar=0.
      do i=1,star%npart
         kpart = ngas+nhalo+istar+i
         read(1,POS=pos_blck+3*sizeof(dummy_real)*(kpart-1))x

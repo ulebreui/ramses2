@@ -84,7 +84,7 @@ subroutine output_clump_properties(s,filename)
   !----------------------------------------------------------------
   ! This routine output the clump properties for each processor
   !----------------------------------------------------------------
-  integer::ilun,j,ind,igrid,hid
+  integer::ilun,j,hid
   character(LEN=flen)::fileloc
   integer(kind=8),dimension(s%r%levelmin:s%r%nlevelmax)::nskip
   real(kind=8)::pi,grav,rad,mass,r200c,rmax,concentration,purity
@@ -182,6 +182,7 @@ subroutine halo_mass_def(s,mbin,rad,r200c,rmax,c)
   pi=ACOS(-1.0D0)
   G=1d0
   if(s%r%cosmo)G=3d0/8d0/pi*s%g%omega_m*s%g%aexp
+  omega_mz=1d0
   if(s%r%cosmo)omega_mz = (s%g%omega_m/s%g%aexp**3) / (s%g%omega_m/s%g%aexp**3 + s%g%omega_l) !include redshift dependence
 
   d200c = 200d0/omega_mz !200c is 200 times the critical density, not the mean density
@@ -205,6 +206,7 @@ subroutine halo_mass_def(s,mbin,rad,r200c,rmax,c)
   r200c=0
   rmax=0
   delta=0
+  deltaold=0
   ! Loop over radial bins
   do i=imax,nbin
      if(mbin(i)==0)cycle
@@ -299,6 +301,7 @@ subroutine output_clump_field(s,filename)
   !----------------------------------------------------------------
   ! This routine output the peak patch fields for each processor
   !----------------------------------------------------------------
+#ifdef GRAV
   integer::ilevel,igrid,ilun,i,nchunk
   integer(kind=8),dimension(s%r%levelmin:s%r%nlevelmax)::nskip
   integer(kind=8)::offset,nbyte
@@ -306,8 +309,6 @@ subroutine output_clump_field(s,filename)
   type(pio_t)::f
 
   associate(g=>s%g,r=>s%r,m=>s%m,mdl=>s%mdl)
-
-#ifdef GRAV
 
   ! Buffer octs to write in large chunks (flag1, flag2, rho)
   nchunk=max(1,nbuf_io/(4*twotondim*3))
@@ -338,9 +339,9 @@ subroutine output_clump_field(s,filename)
 
   deallocate(pbuf)
 
-#endif
-
   end associate
+
+#endif
 
 end subroutine output_clump_field
 !###################################################
@@ -385,7 +386,8 @@ subroutine output_peak_part(s,p,filename)
   use amr_parameters, only: ndim,i8b,flen
   use ramses_commons, only: ramses_t,open_part_file,close_part_file
   use pm_commons, only: part_t
-  use posix_io, only: pio_t,pio_open,pio_write_array,pio_close
+  use posix_io, only: pio_t,pio_open,pio_close
+  use output_part_module, only: hilbert_sort_part,write_part_column
   implicit none
   type(ramses_t)::s
   type(part_t)::p
@@ -393,13 +395,21 @@ subroutine output_peak_part(s,p,filename)
   !------------------------------------
   ! Output peak id of particles to file
   !------------------------------------
-  integer::i,idim,ilun,ivar
+  integer::i,ilun
   integer(kind=8),dimension(1:p%nvaralloc+1)::nskip
   integer(kind=8)::offset
   integer,allocatable,dimension(:)::id
   type(pio_t)::f
+  integer(kind=8),dimension(s%r%levelmin:s%r%nlevelmax)::ishift
+  integer(kind=8),allocatable,dimension(:,:)::hrec
 
   associate(r=>s%r,g=>s%g)
+
+  ! Same particle order as the particle files (see output_part)
+  if(r%output_sort=='hilbert')then
+     call hilbert_sort_part(s,p,hrec,ishift)
+     deallocate(hrec)
+  endif
 
   call open_part_file(s,p,filename,nskip,ilun)
   call pio_open(f,ilun)
@@ -411,14 +421,14 @@ subroutine output_peak_part(s,p,filename)
      id(i)=p%hid(i)
   end do
   offset=nskip(1)-1
-  call pio_write_array(f,id,offset)
+  call write_part_column(s,p,f,id,offset,ishift)
 
   ! Write peak id
   do i=1,p%npart
      id(i)=p%pid(i)
   end do
   offset=nskip(2)-1
-  call pio_write_array(f,id,offset)
+  call write_part_column(s,p,f,id,offset,ishift)
 
   deallocate(id)
 

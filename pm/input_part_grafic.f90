@@ -134,7 +134,7 @@ subroutine input_part_grafic(mdl,r,g,p,npart_tot)
   ! Reading initial conditions from single GRAFIC file
   !----------------------------------------------------
   integer::icpu,ipart,idim
-  integer::i1,i2,i3,i1_min,i1_max,i2_min,i2_max,i3_min,i3_max
+  integer::i1,i2,i3,i3_min,i3_max
   integer::plane_size
   real(kind=8)::dx,xx1,xx2,xx3
   real(kind=8)::dispmax=0.0
@@ -143,8 +143,7 @@ subroutine input_part_grafic(mdl,r,g,p,npart_tot)
   integer(kind=8),dimension(1:g%ncpu+1)::start_ind
   real(kind=4),dimension(:,:),allocatable::init_plane,init_plane_x,init_plane_m
   character(LEN=flen)::filename,filename_x,filename_m
-  character(LEN=5)::nchar
-  logical::ok,error,keep_part,read_pos=.false.,read_mass=.false.
+  logical::ok,keep_part,read_pos=.false.,read_mass=.false.
 
   !-------------------------------------------
   ! Mesh size at levelmin in normalised units
@@ -211,6 +210,8 @@ subroutine input_part_grafic(mdl,r,g,p,npart_tot)
   if(ok)then
      read_pos=.true.
      allocate(init_plane_x(1:g%n1(r%levelmin),1:g%n2(r%levelmin)))
+  else
+     allocate(init_plane_x(0,0))
   endif
 
   filename_m=TRIM(r%initfile(r%levelmin))//'/ic_massc'
@@ -219,6 +220,8 @@ subroutine input_part_grafic(mdl,r,g,p,npart_tot)
   if(ok)then
      read_mass=.true.
      allocate(init_plane_m(1:g%n1(r%levelmin),1:g%n2(r%levelmin)))
+  else
+     allocate(init_plane_m(0,0))
   endif
 
   !--------------------------------------
@@ -293,7 +296,7 @@ subroutine input_part_grafic(mdl,r,g,p,npart_tot)
 
   ! Deallocate temporary array
   deallocate(init_plane)
-  if(read_pos)deallocate(init_plane_x)
+  deallocate(init_plane_x)
 
   ! Move particle according to Zeldovich approximation
   if(.not. read_pos)then
@@ -344,10 +347,10 @@ subroutine input_part_grafic(mdl,r,g,p,npart_tot)
      end do
      ! End loop over planes
      close(10)
-     deallocate(init_plane_m)
   else
      if(g%myid==1)write(*,*)'Missing '//TRIM(filename_m)
   endif
+  deallocate(init_plane_m)
 
   ! Compute particle initial level
   do ipart=1,p%npart
@@ -413,7 +416,7 @@ subroutine input_trac_grafic(mdl,r,g,p,npart_tot)
    ! Reading initial conditions from single GRAFIC file
    !----------------------------------------------------
    integer::icpu,ipart,idim,ipercell,n_per_cell
-   integer::i1,i2,i3,i1_min,i1_max,i2_min,i2_max,i3_min,i3_max
+   integer::i1,i2,i3,i3_min,i3_max
    integer::plane_size
    real(kind=8)::dx,xx1,xx2,xx3
    real(kind=8)::dispmax=0.0
@@ -423,8 +426,7 @@ subroutine input_trac_grafic(mdl,r,g,p,npart_tot)
    real(kind=4),dimension(:,:),allocatable::init_plane,init_plane_x
    real(kind=8),dimension(:),allocatable::tdx,tdy,tdz
    character(LEN=flen)::filename,filename_x
-   character(LEN=5)::nchar
-   logical::ok,error,keep_part,read_pos=.false.
+   logical::ok,keep_part,read_pos=.false.
 
    !-------------------------------------------
    ! Mesh size at levelmin in normalised units
@@ -503,6 +505,7 @@ subroutine input_trac_grafic(mdl,r,g,p,npart_tot)
       read_pos=.true.
       allocate(init_plane_x(1:g%n1(r%levelmin),1:g%n2(r%levelmin)))
    else
+      allocate(init_plane_x(0,0))
       if(g%myid==1)write(*,*)'File '//TRIM(filename_x)//' not found.'
    endif
 
@@ -580,7 +583,7 @@ subroutine input_trac_grafic(mdl,r,g,p,npart_tot)
 
   ! Deallocate temporary array
   deallocate(init_plane)
-  if(read_pos)deallocate(init_plane_x)
+  deallocate(init_plane_x)
   if(allocated(tdx))deallocate(tdx,tdy,tdz)
 
   ! Periodic box
@@ -653,7 +656,7 @@ subroutine input_dust_grafic(mdl,r,g,p,npart_tot)
   ! Reading initial conditions from single GRAFIC file
   !----------------------------------------------------
   integer::icpu,ipart,idim,ipercell,n_per_cell
-  integer::i1,i2,i3,i1_min,i1_max,i2_min,i2_max,i3_min,i3_max
+  integer::i1,i2,i3,i3_min,i3_max
   integer::plane_size
   real(kind=8)::dx,xx1,xx2,xx3
   real(kind=8)::dispmax=0.0
@@ -663,8 +666,7 @@ subroutine input_dust_grafic(mdl,r,g,p,npart_tot)
   real(kind=4),dimension(:,:),allocatable::init_plane,init_plane_x
   real(kind=8),dimension(:),allocatable::tdx,tdy,tdz
   character(LEN=flen)::filename,filename_x
-  character(LEN=5)::nchar
-  logical::ok,error,keep_part,read_pos=.false.
+  logical::ok,keep_part,read_pos=.false.
 
   !-------------------------------------------
   ! Mesh size at levelmin in normalised units
@@ -745,6 +747,7 @@ subroutine input_dust_grafic(mdl,r,g,p,npart_tot)
      read_pos=.true.
      allocate(init_plane_x(1:g%n1(r%levelmin),1:g%n2(r%levelmin)))
   else
+     allocate(init_plane_x(0,0))
      if(g%myid==1)write(*,*)'File '//TRIM(filename_x)//' not found.'
   endif
 
@@ -822,7 +825,7 @@ subroutine input_dust_grafic(mdl,r,g,p,npart_tot)
 
   ! Deallocate temporary array
   deallocate(init_plane)
-  if(read_pos)deallocate(init_plane_x)
+  deallocate(init_plane_x)
   if(allocated(tdx))deallocate(tdx,tdy,tdz)
 
   ! Periodic box

@@ -141,9 +141,9 @@ function worker_init(mdl) result(pst)
   use force_fine_module, only: r_force_analytic,r_compute_epot,r_compute_rhomax,r_gradient_phi
   use rho_fine_module, only: r_multipole_leaf_cells,r_multipole_split_cells,r_broadcast_multipole,r_collect_multipole,&
                             r_cic_multipole,r_cic_part,r_reset_rho
-  use phi_fine_cg_module, only: r_cmp_pAp_cg,r_cmp_r2_cg,r_cmp_residual_cg,r_cmp_rhs_norm,&
+  use phi_fine_cg_module, only: r_cmp_Ap_cg,r_cmp_pAp_cg,r_cmp_r2_cg,r_cmp_residual_cg,&
                                 r_make_initial_phi,r_recurrence_on_p,r_recurrence_x_and_r
-  use multigrid_fine_commons, only: r_init_mg,r_build_mg,r_cleanup_mg,r_make_mask,r_make_bc_rhs,&
+  use multigrid_fine_commons, only: r_init_mg,r_build_mg,r_cleanup_mg,r_noct_used_mg_max,r_make_mask,r_make_bc_rhs,&
                                 r_cmp_rhs_norm2
   use multigrid_fine_coarse, only: r_restrict_mask,r_cmp_residual_mg,r_cmp_residual_norm2,r_restrict_residual,&
                                 r_reset_correction,r_set_scan_flag,r_gauss_seidel_mg,r_interpolate_and_correct
@@ -330,13 +330,14 @@ function worker_init(mdl) result(pst)
   call mdl_add_service(pst%s%mdl,MDL_MAKE_INITIAL_PHI,       pst,C_FUNLOC(r_make_initial_phi),2,0,"make_initial_phi")
   call mdl_add_service(pst%s%mdl,MDL_RECURRENCE_ON_P,        pst,C_FUNLOC(r_recurrence_on_p),0,0,"recurrence_on_p")
   call mdl_add_service(pst%s%mdl,MDL_RECURRENCE_X_AND_R,     pst,C_FUNLOC(r_recurrence_x_and_r),0,0,"recurrence_x_and_r")
-  call mdl_add_service(pst%s%mdl,MDL_CMP_RESIDUAL_CG,        pst,C_FUNLOC(r_cmp_residual_cg),0,0,"cmp_residual_cg")
+  call mdl_add_service(pst%s%mdl,MDL_CMP_AP_CG,              pst,C_FUNLOC(r_cmp_Ap_cg),1,0,"cmp_Ap_cg")
+  call mdl_add_service(pst%s%mdl,MDL_CMP_RESIDUAL_CG,        pst,C_FUNLOC(r_cmp_residual_cg),0,2,"cmp_residual_cg")
   call mdl_add_service(pst%s%mdl,MDL_CMP_R2_CG,              pst,C_FUNLOC(r_cmp_r2_cg),0,2,"cmp_r2_cg")
   call mdl_add_service(pst%s%mdl,MDL_CMP_PAP_CG,             pst,C_FUNLOC(r_cmp_pAp_cg),0,2,"cmp_pAp_cg")
-  call mdl_add_service(pst%s%mdl,MDL_CMP_RHS_NORM,           pst,C_FUNLOC(r_cmp_rhs_norm),0,2,"cmp_rhs_norm")
   call mdl_add_service(pst%s%mdl,MDL_INIT_MG,                pst,C_FUNLOC(r_init_mg),1,0,"init_mg")
   call mdl_add_service(pst%s%mdl,MDL_BUILD_MG,               pst,C_FUNLOC(r_build_mg),1,0,"build_mg")
   call mdl_add_service(pst%s%mdl,MDL_CLEANUP_MG,             pst,C_FUNLOC(r_cleanup_mg),1,0,"cleanup_mg")
+  call mdl_add_service(pst%s%mdl,MDL_NOCT_USED_MG_MAX,       pst,C_FUNLOC(r_noct_used_mg_max),1,1,"noct_used_mg_max")
   call mdl_add_service(pst%s%mdl,MDL_MAKE_MASK,              pst,C_FUNLOC(r_make_mask),4,0,"make_mask")
   call mdl_add_service(pst%s%mdl,MDL_MAKE_BC_RHS,            pst,C_FUNLOC(r_make_bc_rhs),2,0,"make_bc_rhs")
   call mdl_add_service(pst%s%mdl,MDL_RESTRICT_MASK,          pst,C_FUNLOC(r_restrict_mask),1,1,"restrict_mask")
@@ -408,10 +409,10 @@ subroutine mdl_wait(pst)
   end type generic
 
   procedure(ramses_function),pointer::mdl_function
-  type(generic),pointer::ipar,opar
 
 #ifndef WITHOUTMPI
 
+  type(generic),pointer::ipar,opar
   logical::stop_order_received,order_received
   integer::order_id,order_tag=101,output_tag=203,output_id
   integer,dimension(MPI_STATUS_SIZE)::order_status,output_status
@@ -491,15 +492,24 @@ end subroutine mdl_wait
 subroutine init_cache(mdl)
   use mdl_module
   use cache_commons
+#ifndef WITHOUTMPI
+  use mpi
+#endif
   implicit none
   type(mdl_t)::mdl
 
-  integer::ncpu,ibuf
+  integer::ncpu
+#ifndef WITHOUTMPI
   type(msg_large_realdp)::dummy_large_realdp
+  integer::info,ibuf
+#endif
 
   ncpu=mdl_threads(mdl)
 
 #ifndef WITHOUTMPI
+
+  ! Separate communicator for the barrier closing each cache
+  call MPI_COMM_DUP(MPI_COMM_WORLD,mdl%close_comm,info)
 
   ! Allocate all communication and cache-related variables
   allocate(mdl%reply_id(1:ncpu))
@@ -548,9 +558,9 @@ subroutine kill_cache(mdl)
   implicit none
   type(mdl_t)::mdl
 
-  integer::ibuf
-
 #ifndef WITHOUTMPI
+
+  integer::ibuf
 
   do ibuf=1,mdl%nbuffer_fetch
      deallocate(mdl%send_fetch(ibuf)%array)
@@ -584,8 +594,11 @@ subroutine init_cache_clump(mdl)
   implicit none
   type(mdl_t)::mdl
 
-  integer::ncpu,ibuf
+  integer::ncpu
+#ifndef WITHOUTMPI
+  integer::ibuf
   type(msg_unbind_clump)::dummy_large_clump
+#endif
 
   ncpu=mdl_threads(mdl)
 
@@ -638,9 +651,9 @@ subroutine kill_cache_clump(mdl)
   implicit none
   type(mdl_t)::mdl
 
-  integer::ibuf
-
 #ifndef WITHOUTMPI
+
+  integer::ibuf
 
   do ibuf=1,mdl%nbuffer_fetch_clump
      deallocate(mdl%send_fetch_clump(ibuf)%array)
@@ -690,15 +703,14 @@ subroutine check_mail(mdl,comm_id)
   ! It can be a flush message, and the routine
   ! unpacks it and combine it in the local memory.
   !
+#ifndef WITHOUTMPI
   integer::i,info,iskip
   integer::grid_cpu,peak_cpu,ilevel,itile,ntile_reply,nflush,ibuf
   integer::buffer_size_fetch_array,buffer_size_msg_array
   integer::buffer_size_fetch_array_clump,buffer_size_msg_array_clump
   logical::comm_completed,request_received,flush_received=.false.
-#ifndef WITHOUTMPI
   integer,dimension(MPI_STATUS_SIZE)::reply_status,request_status,flush_status,comm_status
   integer,dimension(MPI_STATUS_SIZE)::reply_status_clump,request_status_clump,flush_status_clump
-#endif
   integer(kind=8), dimension(1:nhilbert)::hk
   integer(kind=8), dimension(1:ndim)::ix
   integer(kind=8), dimension(0:ndim)::hash_key,hash_child
@@ -709,8 +721,6 @@ subroutine check_mail(mdl,comm_id)
   type(msg_large_realdp)::dummy_large_realdp
   type(msg_unbind_clump)::dummy_large_clump
   logical::child_exist
-
-#ifndef WITHOUTMPI
 
   associate(m=>mdl%m,c=>mdl%c)
 
@@ -856,7 +866,12 @@ subroutine check_mail(mdl,comm_id)
                        m%ifree=m%ifree+1
                        if(m%ifree.GT.m%ngridmax)then
                           write(*,*)'No more free memory'
-                          write(*,*)'Increase ngridmax'
+                          if(m%multigrid)then
+                             write(*,*)'in multigrid'
+                             write(*,*)'Increase ngridmax_mg'
+                          else
+                             write(*,*)'Increase ngridmax'
+                          endif
                           call mdl_abort(mdl)
                        endif
                        m%grid(child)%hkey(1:nhilbert)=hk(1:nhilbert)
@@ -1015,11 +1030,14 @@ subroutine destage(mdl,igrid)
   ! It assembles flush messages, and when the message
   ! buffer is full, it sends it to the target CPU.
   !
+  integer(kind=8),dimension(0:ndim)::hash_key
+
+#ifndef WITHOUTMPI
   integer::info,icache,iflush,grid_cpu,ibuf
   integer::send_flush_id,iskip,nflush
   integer::buffer_size_flush_array,buffer_size_msg_array
-  integer(kind=8),dimension(0:ndim)::hash_key
   type(msg_large_realdp)::dummy_large_realdp
+#endif
 
   associate(m=>mdl%m)
 
@@ -1115,11 +1133,15 @@ subroutine destage_clump(mdl,local_peak_id)
   ! It assembles flush messages, and when the message
   ! buffer is full, it sends it to the target CPU.
   !
-  integer::info,icache,iflush,peak_cpu,ibuf
+  integer::icache
+  integer(kind=8)::global_peak_id
+
+#ifndef WITHOUTMPI
+  integer::info,iflush,peak_cpu,ibuf
   integer::send_flush_id_clump,iskip,nflush
   integer::buffer_size_flush_array_clump,buffer_size_msg_array_clump
-  integer(kind=8)::global_peak_id
   type(msg_unbind_clump)::dummy_large_clump
+#endif
 
   associate(c=>mdl%c)
 

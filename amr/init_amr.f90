@@ -106,7 +106,7 @@ subroutine init_amr(r,g,m,type)
   type(mesh_t)::m
   character(len=*)::type
   ! Local variables
-  integer::idim,ilevel,icpu,igrid,ibound,ilevelmin
+  integer::idim,ilevel,icpu,igrid,ibound
   integer(kind=8)::max_key
   real(kind=8)::dx
   integer(kind=8)::ngrid_tot,ikey,nblock
@@ -123,6 +123,7 @@ subroutine init_amr(r,g,m,type)
      m%ngridmax=r%ngridmax/7
      if(r%ngridmax_mg>0)m%ngridmax=r%ngridmax_mg
      m%ncachemax=MAX(r%ncachemax/7,10000)
+     m%multigrid=.true.
   endif
 
   ! Allocate main oct array
@@ -144,6 +145,10 @@ subroutine init_amr(r,g,m,type)
      allocate(m%unew(1:twotondim,1:nvar,1:m%ngridmax+m%ncachemax))
      m%uold=0d0
      m%unew=0d0
+#ifdef TRCFLX
+     allocate(m%mflux(1:twotondim,1:2*ndim+1,1:m%ngridmax+m%ncachemax))
+     m%mflux=0d0
+#endif
 #endif
 #ifdef MHD
      allocate(m%bold(1:twotondim,1:6,1:m%ngridmax+m%ncachemax))
@@ -488,6 +493,14 @@ subroutine init_params(mdl,r,g)
      if(file_exist)then
         call input_params(mdl,r,g,file_params,nfile_file,ncpu_file,levelmin_file,nlevelmax_file)
         if(g%myid==1)write(*,'(" Restart file has ",I8," files")')ncpu_file
+#ifdef _CUDA
+        ! On several ranks, each rank reads the file of the same rank
+        if(g%ncpu>1.and.(ncpu_file/=g%ncpu.or.levelmin_file/=r%levelmin))then
+           if(g%myid==1)write(*,*)'Error: on several ranks, the GPU restarts from a backup written with the same ncpu,'// &
+                & ' levelmin and NSUBGRID'
+           stop
+        endif
+#endif
      else
         if(g%myid==1)write(*,'(" Could not restart from file ",(A))')'backup_'//TRIM(nchar)
         stop
@@ -500,6 +513,14 @@ subroutine init_params(mdl,r,g)
         if(file_exist)then
            call input_params(mdl,r,g,file_params,nfile_file,ncpu_file,levelmin_file,nlevelmax_file)
            if(g%myid==1)write(*,'(" Output folder has ",I0," files")')nfile_file
+#ifdef _CUDA
+           ! On several ranks, each rank reads the file of the same rank
+           if(g%ncpu>1.and.(nfile_file/=g%ncpu.or.ncpu_file/=g%ncpu.or.levelmin_file/=r%levelmin))then
+              if(g%myid==1)write(*,*)'Error: on several ranks, the GPU starts from an output written with the same ncpu,'// &
+                   & ' levelmin and NSUBGRID, and nfile=ncpu'
+              stop
+           endif
+#endif
         else
            if(g%myid==1)write(*,'(" Could not read folder ",(A))')r%initfile(r%levelmin)
            stop

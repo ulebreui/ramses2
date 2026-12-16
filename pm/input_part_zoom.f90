@@ -83,23 +83,18 @@ subroutine input_part_zoom(mdl,r,g,p,m)
   !----------------------------------------------------
   ! Reading initial conditions from single GRAFIC file
   !----------------------------------------------------
-  integer::icpu,ipart,idim,igrid,ilevel,ind
+#if NDIM>2
+  integer::ipart,idim,igrid,ilevel,ind
   integer::i1,i2,i3,i1_min,i1_max,i2_min,i2_max,i3_min,i3_max
-  integer::plane_size
   real(kind=8)::dx,xx1,xx2,xx3
-  real(kind=8)::dispmax=0.0
   integer(kind=8)::ipart_old
   integer(kind=8)::id_offset
-  integer(kind=8),dimension(1:g%ncpu+1)::start_ind
   real(kind=8),allocatable,dimension(:,:,:)::init_array
   real(kind=8),allocatable,dimension(:,:,:)::init_array_x
   real(kind=8),allocatable,dimension(:,:,:)::init_array_m
   real(kind=4),dimension(:,:),allocatable::init_plane
   character(LEN=flen)::filename,filename_x,filename_m
-  character(LEN=5)::nchar
-  logical::ok,error,keep_part,read_pos=.false.,read_mass=.false.
-
-#if NDIM>2
+  logical::ok,error,read_pos=.false.,read_mass=.false.
 
   p%npart=0
   id_offset=0
@@ -190,10 +185,14 @@ subroutine input_part_zoom(mdl,r,g,p,m)
      if(read_pos)then
         allocate(init_array_x(i1_min:i1_max,i2_min:i2_max,i3_min:i3_max))
         init_array_x=0
+     else
+        allocate(init_array_x(0,0,0))
      endif
      if(read_mass)then
         allocate(init_array_m(i1_min:i1_max,i2_min:i2_max,i3_min:i3_max))
         init_array_m=0
+     else
+        allocate(init_array_m(0,0,0))
      endif
      allocate(init_plane(1:g%n1(ilevel),1:g%n2(ilevel)))
 
@@ -317,8 +316,7 @@ subroutine input_part_zoom(mdl,r,g,p,m)
 
      ! Deallocate temporary array
      deallocate(init_plane,init_array)
-     if(read_pos)deallocate(init_array_x)
-     if(read_mass)deallocate(init_array_m)
+     deallocate(init_array_x,init_array_m)
 
   end do
   ! End loop over levels

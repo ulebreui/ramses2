@@ -58,7 +58,10 @@ subroutine close_cache(mdl)
   ! This routine closes all cache operations.
   ! It purges all remaining flush messages.
   !
-  integer::info,icache,igrid,icpu,ibuf,iskip,ipeak
+  integer::icache,igrid,ipeak
+  integer(kind=8),dimension(0:ndim)::hash_child
+#ifndef WITHOUTMPI
+  integer::info,icpu,ibuf,iskip
   integer::send_flush_id,send_flush_id_clump,nflush
   integer::close_id
   integer::i,ilevel,child,flush_guard,flush_clump_guard
@@ -66,8 +69,6 @@ subroutine close_cache(mdl)
   integer(kind=8)::global_peak_id
   integer(kind=8),dimension(1:ndim)::ix
   integer(kind=8),dimension(1:nhilbert)::hk
-  integer(kind=8),dimension(0:ndim)::hash_child
-#ifndef WITHOUTMPI
   integer,dimension(MPI_STATUS_SIZE)::reply_status,request_status,flush_status
   integer,dimension(MPI_STATUS_SIZE)::reply_status_clump,request_status_clump,flush_status_clump
   logical::flush_cancelled,flush_clump_cancelled
@@ -153,7 +154,7 @@ subroutine close_cache(mdl)
   endif
 
   ! Wait for all ranks to complete their flush, serving their requests meanwhile
-  call MPI_IBARRIER(MPI_COMM_WORLD,close_id,info)
+  call MPI_IBARRIER(mdl%close_comm,close_id,info)
   call check_mail(mdl,close_id)
   call check_mail(mdl,MPI_REQUEST_NULL)
 
@@ -210,7 +211,12 @@ subroutine close_cache(mdl)
                  m%ifree=m%ifree+1
                  if(m%ifree.GT.m%ngridmax)then
                     write(*,*)'No more free memory'
-                    write(*,*)'Increase ngridmax'
+                    if(m%multigrid)then
+                       write(*,*)'in multigrid'
+                       write(*,*)'Increase ngridmax_mg'
+                    else
+                       write(*,*)'Increase ngridmax'
+                    endif
                     call mdl_abort(mdl)
                  endif
                  m%grid(child)%hkey(1:nhilbert)=hk(1:nhilbert)
@@ -327,7 +333,10 @@ subroutine open_cache(mdl, m, pack_size, pack, unpack, init, flush, combine, bou
   procedure(cache_function_init),optional::init
   procedure(cache_function_unpack),optional::combine
   procedure(cache_function_bound),optional::bound
-  integer::info,icpu,iskip
+
+#ifndef WITHOUTMPI
+  integer::info,icpu
+#endif
 
   mdl%size_msg_array = pack_size
 
@@ -391,7 +400,10 @@ subroutine open_cache_clump(mdl, c, pack_size, pack, unpack, init, flush, combin
   procedure(cache_function_clump),optional::flush
   procedure(cache_function_init_clump),optional::init
   procedure(cache_function_unpack_clump),optional::combine
-  integer::info,icpu,iskip
+
+#ifndef WITHOUTMPI
+  integer::info,icpu
+#endif
 
   mdl%size_msg_array_clump = pack_size
 

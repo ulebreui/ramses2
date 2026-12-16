@@ -22,7 +22,7 @@ subroutine m_init_refine_ramses(pst)
   ! and initialize all cell-based variables within it.
   !--------------------------------------------------------------------
   character(LEN=flen)::file_params,file_amr
-  character(LEN=5)::nchar,ncharcpu
+  character(LEN=5)::ncharcpu
   integer(kind=8),dimension(1:nhilbert)::zero_key
   integer(kind=8),dimension(1:nhilbert,0:pst%s%g%ncpu)::bound_key
   integer::i,ilevel,icpu,ilun,ipos,dummy(1)
@@ -240,6 +240,9 @@ subroutine init_refine_ramses(s,ilevel,ncpu_file,levelmin_file,nlevelmax_file,no
   use hash
   use hilbert
   use init_refine_basegrid_module, only: check_subgrid
+#ifdef _CUDA
+  use gpu_mpi, only: gpu_halo_check
+#endif
   implicit none
   type(ramses_t)::s
   integer::ilevel,ncpu_file
@@ -249,14 +252,17 @@ subroutine init_refine_ramses(s,ilevel,ncpu_file,levelmin_file,nlevelmax_file,no
   integer(kind=8),dimension(1:nhilbert,0:s%g%ncpu)::bound_key_target
 
   ! Local variables
-  integer::icpu,ilun
-  integer(kind=8)::iskip_amr=0_8,iskip_hydro=0_8,iskip_grav=0_8
-  integer::i,n,ind,istart,iend,noct_tmp,idim,i1,j1,k1
+  integer::icpu
+#ifdef _CUDA
+  integer::nout
+  character(LEN=64)::what
+#endif
+  integer(kind=8)::iskip_amr=0_8,iskip_hydro=0_8
+  integer::i,ind,istart,iend
   integer::igrid,igrid_start,ileft,iright
   integer(kind=8)::nleft,nright
-  character(LEN=flen)::file_params,file_amr,file_hydro,file_grav
-  character(LEN=5)::nchar,ncharcpu
-  logical::clean
+  character(LEN=flen)::file_amr,file_hydro
+  character(LEN=5)::ncharcpu
 
   integer(kind=8),dimension(1:ncpu_file)::noct_cum
   integer(kind=8)::nblock
@@ -274,6 +280,9 @@ subroutine init_refine_ramses(s,ilevel,ncpu_file,levelmin_file,nlevelmax_file,no
   real(kind=4),dimension(1:twotondim,1:nprim)::qout
 #if NENER>0
   integer::irad
+#endif
+#if NVAR>5+NENER
+  integer::n
 #endif
 #if NFLUID>0
   integer::ifluid
@@ -329,6 +338,10 @@ subroutine init_refine_ramses(s,ilevel,ncpu_file,levelmin_file,nlevelmax_file,no
   do icpu=1,g%ncpu
      ntarget_cum(icpu)=int(dble(icpu)*dble(noct_cum(ncpu_file)/nblock)/dble(g%ncpu),kind=8)*nblock
   end do
+#ifdef _CUDA
+  ! On several ranks, each rank reads its own file
+  if(g%ncpu>1)ntarget_cum=noct_cum
+#endif
 
   if(g%myid>1)then
      nleft=ntarget_cum(g%myid-1)
@@ -472,6 +485,19 @@ subroutine init_refine_ramses(s,ilevel,ncpu_file,levelmin_file,nlevelmax_file,no
         close(11)
      endif
   end do
+#ifdef _CUDA
+  if(g%ncpu>1)then
+     ! Stop if octs of the file lie outside the domain, and keep its bounds
+     nout=0
+     do igrid=m%head(ilevel),m%tail(ilevel)
+        if(gt_keys(m%domain(ilevel)%b(1:nhilbert,g%myid-1),m%grid(igrid)%hkey).or. &
+             & ge_keys(m%grid(igrid)%hkey,m%domain(ilevel)%b(1:nhilbert,g%myid)))nout=nout+1
+     end do
+     write(what,'(a,i0)')'octs of its file outside its domain at level ',ilevel
+     call gpu_halo_check(s,nout,trim(what))
+     bound_key_target(1:nhilbert,g%myid)=m%domain(ilevel)%b(1:nhilbert,g%myid)
+  endif
+#endif
   m%ifree=m%noct_used+1
 
   ! Check that the level is made of complete blocks

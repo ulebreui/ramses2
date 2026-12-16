@@ -77,6 +77,7 @@ subroutine courant_fine(r,g,m,nimhd,ilevel,mass,ekin,eint,emag,dt,dt_ad)
   ! Using the Courant-Friedrich-Levy stability condition,               !
   ! this routine computes the maximum allowed time-step.                !
   !----------------------------------------------------------------------
+#ifdef HYDRO
   integer::ivar,idim,ind,igrid
   real(kind=8)::dt_lev,dx,vol
   real(kind=8),dimension(1:nvar)::uu
@@ -86,8 +87,6 @@ subroutine courant_fine(r,g,m,nimhd,ilevel,mass,ekin,eint,emag,dt,dt_ad)
   integer::ifluid
   real(kind=8)::dt_mf
 #endif
-#ifdef HYDRO
-
   ! Mesh spacing at that level
   dx=r%boxlen/2**ilevel
   vol=dx**ndim
@@ -228,21 +227,27 @@ subroutine reset_init(r,g,m,ilevel)
   !----------------------------------------------------------------------
   ! This routine overwrites all Euler variables with initial conditions.
   !----------------------------------------------------------------------
+#ifdef HYDRO
   ! Local variables
-  integer::igrid,ngrid,ind,idim,nstride,i,ivar,irad
-  integer::l,nfine,ii,jj,kk
+  integer::igrid,ngrid,ind,idim,nstride,i
   real(kind=8),dimension(1:nvector,1:ndim)::xx
 #ifdef MHD
   real(kind=8),dimension(1:nvector,1:nvar+3-ndim)::qq
 #else
   real(kind=8),dimension(1:nvector,1:nvar)::qq
 #endif
-  real(kind=8)::dx,dxmin
+  real(kind=8)::dx
   real(kind=8)::rr,vx,vy,vz,pp
+#ifdef MHD
   real(kind=8)::bx,by,bz
+#endif
   real(kind=8)::eint,ekin,emag,erad
-
-#ifdef HYDRO
+#if NENER>0
+  integer::irad
+#endif
+#if NVAR>5+NENER
+  integer::ivar
+#endif
 
   ! Mesh size at level ilevel in code units
   dx=r%boxlen/2**ilevel

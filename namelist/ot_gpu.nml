@@ -1,0 +1,39 @@
+This namelist runs the 3D Orszag-Tang MHD test on a uniform 32^3 grid.
+Compile using:
+make NDIM=3 HYDRO=1 MHD=1 INIT=OT COMPILER=NVHPC NSUBGRID=2 NPRE=4 FASTMATH=1
+Set CUDA_ARCH for the target GPU.
+
+&RUN_PARAMS
+hydro=.true.
+ncontrol=1
+nstepmax=100000
+nsubcycle=10*1
+verbose=.false.
+/
+
+&AMR_PARAMS
+levelmin=5
+levelmax=5
+ngridmax=4096
+ncachemax=0
+boxlen=1.0
+/
+
+&INIT_PARAMS
+/
+
+&OUTPUT_PARAMS
+foutput=0
+tout=0.5
+nlanding=1
+/
+
+&HYDRO_PARAMS
+gamma=1.6666667
+courant_factor=0.8
+smallc=1e-10
+slope_type=2
+slope_mag_type=2
+riemann='hlld'
+riemann2d='hlld'
+/

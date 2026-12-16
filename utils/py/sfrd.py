@@ -4,6 +4,7 @@ import matplotlib.pyplot as plt
 from matplotlib.ticker import MultipleLocator
 from plot_backend import set_backend
 import argparse
+import os
 import ramses as ram
 
 parser = argparse.ArgumentParser(description="Plot the cosmic star formation rate density versus redshift")
@@ -23,22 +24,27 @@ if len(labels) != len(paths):
     exit()
 bin_size = float(args.bin) if args.bin else 0.1  # in Gyr
 
-fig, ax = plt.subplots()
+fig, ax = plt.subplots(figsize=(8, 4.8))
 
 for path, label in zip(paths, labels):
     path = path+"/"
     print("Reading output number ",nout," in ",path)
 
-    s=ram.rd_part(nout,path=path,prefix='star')
-    i=ram.rd_info(nout,path=path)
+    try:
+        s=ram.rd_part(nout,path=path,prefix='star')
+        i=ram.rd_info(nout,path=path)
+    except FileNotFoundError as e:
+        print("%s not found." % os.path.normpath(e.filename))
+        exit()
 
     if not bool(np.any(s.birth_date < 0)):
         print("sfrd.py requires a cosmological simulation")
         exit()
 
     # Proper time in units of 1/H0 with t=0 at a=1 (same convention as friedman in init_time.f90)
+    omega_r = 1.0 - i.omega_m - i.omega_l - i.omega_k  # radiation, which omega_k closes
     a_tab = np.logspace(-4, 0, 100001)
-    dtda = 1.0 / (a_tab * np.sqrt(i.omega_m/a_tab**3 + i.omega_k/a_tab**2 + i.omega_l))
+    dtda = 1.0 / (a_tab * np.sqrt(i.omega_m/a_tab**3 + i.omega_k/a_tab**2 + i.omega_l + omega_r/a_tab**4))
     t_tab = np.concatenate(([0.0], np.cumsum(0.5*(dtda[1:]+dtda[:-1])*np.diff(a_tab))))
     t_tab = t_tab - t_tab[-1]
 
@@ -80,7 +86,9 @@ ax.yaxis.set_major_locator(MultipleLocator(0.2))
 ax.set_xlabel('Redshift')
 ax.set_ylabel(r'log$_{10}$ SFRD [Msol/yr/Mpc$^3$]')
 if len(paths) > 1:
-    ax.legend()
+    ax.legend(fontsize='small', ncol=1 if len(labels) <= 12 else 2,
+              loc='upper left', bbox_to_anchor=(1.02, 1), borderaxespad=0)
+plt.tight_layout()
 
 if args.out:
     plt.savefig(args.out)

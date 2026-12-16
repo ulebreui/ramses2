@@ -63,6 +63,8 @@ module amr_commons
      logical::output_grav=.true. ! Output gravity data in dumps
      logical::output_hydro=.true.! Output hydro data in dumps
      logical::output_amr=.true.  ! Output AMR data in dumps
+     character(LEN=10)::output_sort='none' ! Output sort: none or hilbert
+     integer::hilbert_chunk=65536 ! Octs or particles per chunk in .hilbert index files
 
      ! Trajectory output parameters (per-step particle traces)
      integer::ntrajectories=0
@@ -928,6 +930,8 @@ module amr_commons
 
      ! Size of the oct array
      integer(kind=4)::ngridmax
+     ! True for the multigrid mesh
+     logical::multigrid=.false.
 
      ! Persistent array for the grid
      type(oct),allocatable,dimension(:)::grid
@@ -1005,14 +1009,6 @@ module amr_commons
   end type mesh_t
 
 contains
-
-  subroutine print_run_parameters(run_p)
-    class(run_t)::run_p
-    type(run_t)::run_params
-    namelist /run_parameters/ run_params
-    run_params = run_p
-    write(*,NML=run_parameters)
-  end subroutine print_run_parameters
 
   subroutine set_hydro_parameters(r,h_params)
     type(run_t)::r
