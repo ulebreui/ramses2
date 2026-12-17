@@ -12,6 +12,7 @@ contains
 !###########################################################
 function mf_cs_fun(r,rhog,eint,scale_nH,scale_T2) result(cs)
   use amr_commons, only: run_t
+  use constants, only: mH
   implicit none
   type(run_t)::r
   real(kind=8)::rhog,eint,scale_nH,scale_T2,cs
@@ -20,12 +21,11 @@ function mf_cs_fun(r,rhog,eint,scale_nH,scale_T2) result(cs)
   ! and the growth. With isothermal=.true., uold(5) is reset to
   ! the EOS temperature only in cooling_fine, after the drag and
   ! the growth: c_s is then computed from the EOS temperature
-  ! (same T2 as cooling_fine, eos_type 1 to 4). Otherwise, and for
-  ! eos_type=5, from the internal energy eint.
+  ! (same T2 as cooling_fine, eos_type 1 to 5). Otherwise, from the internal energy eint
   !---------------------------------------------------------
   real(kind=8)::nH,T2
 
-  if(r%isothermal.and.r%eos_type>=1.and.r%eos_type<=4)then
+   if(r%isothermal.and.r%eos_type>=1.and.r%eos_type<=5)then
      nH=rhog*scale_nH
      select case(r%eos_type)
      case(1)
@@ -34,6 +34,11 @@ function mf_cs_fun(r,rhog,eint,scale_nH,scale_T2) result(cs)
         T2=r%eos_T2*(nH/r%eos_nH)**(r%eos_index-1.0d0)
      case(3)
         T2=r%eos_T2*(1.0d0+(nH/r%eos_nH)**(r%eos_index-1.0d0))
+     case(5)
+      ! Second collapse EOS, same T2 as cooling_fine.f90
+      T2=r%eos_T2*sqrt(1.0d0+(nH/(3.866301516d-15*r%X_H/mH))**0.8d0) &
+           & *(1.0d0+nH/(3.866301516d-10*r%X_H/mH))**(-0.3d0) &
+           & *(1.0d0+nH/(3.866301516d-5*r%X_H/mH))**0.56667d0
      case default
         if(nH<r%eos_nH)then
            T2=r%eos_T2
