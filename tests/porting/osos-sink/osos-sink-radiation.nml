@@ -1,0 +1,125 @@
+! Porting test osos-sink, run radiation: two pre-existing sinks in a transparent, periodic box, frozen
+! gas. Sink 1 (0.3 Msun) emits the intrinsic luminosity of the Hosokawa track (osos_Lint) and the
+! manual rates; sink 2 (0.05 Msun, below the 0.071 Msun of the track) only the manual rates.
+! The photon groups have no cross sections, so the box holds every photon emitted.
+! The RT step, 0.8 dx / (3 rt_c) = 10.85 yr, is constant; outputs fall half a step before
+! 23, 46, 92, 184, 276 steps.
+&RUN_PARAMS
+hydro=.true.
+rt=.true.
+poisson=.false.
+pic=.true.
+sink=.true.
+stellar=.false.
+static=.false.
+static_gas=.true.                 ! frozen gas
+nremap=0
+ncontrol=10
+nstepmax=1000000
+/
+
+&AMR_PARAMS
+levelmin=4                        ! 16^3
+levelmax=5                        ! an unused extra level keeps the level hierarchy sinks need
+ngridmax=4000
+npartmax=1000
+boxlen=0.1
+/
+
+&OUTPUT_PARAMS
+noutput=5
+tout=2.441671910308d-01,4.937603196400d-01,9.929465768585d-01,1.991319091295d+00,2.989691605732d+00
+/
+
+&UNITS_PARAMS
+units_length=3.080d+18             ! pc; box 0.1 pc
+units_time=3.155760d+10             ! kyr
+units_density=1.0d-20
+/
+
+&INIT_PARAMS
+nregion=1
+region_type='square'
+x_center=0.05
+y_center=0.05
+z_center=0.05
+length_x=1.
+length_y=1.
+length_z=1.
+d_region=2.184920d-02             ! nH = 100 cm-3
+p_region=1.501663d-09             ! 10 K
+/
+
+&REFINE_PARAMS
+/
+
+&HYDRO_PARAMS
+gamma=1.666666666666667d0
+courant_factor=0.8
+/
+
+&COOLING_PARAMS
+cooling=.true.
+/
+
+&SINK_PARAMS
+osos=.true.
+osos_manual=.true.
+osos_Lint=.true.
+osos_Lacc=.false.
+hosokawa_file='Hosokawa_track.dat'
+osos_mass_fraction=1d0
+nsinkmax=2
+nlevelmax_sink=4
+create_sinks=.false.
+allow_merge_sink=.false.
+accretion_scheme='none'
+mass_sink_seed=1.
+n_sink=100.
+ir_cloud=1
+ir_cloud_massive=1
+jets_feedback_sink=.false.
+/
+
+&STELLAR_PARAMS
+stellar_strategy='global'
+manual_flux=0.000000d+00,0.000000d+00,3.155760d+54,3.155760d+55   ! 0, 0, 1e+44, 1e+45 photons/s, per code time
+nstellarmax=1
+stellar_msink_th=1d30
+imf_index=-2.35
+imf_low=8.
+imf_high=120.
+hii_t=1.
+sn_feedback_sink=.false.
+stellar_info=.false.
+/
+
+&RT_PARAMS
+rt_sink=.true.
+rt_star=.false.
+rt_otsa=.true.
+rt_c_fraction=5.0d-04
+rt_nsubcycle=1
+rt_flux_scheme='glf'
+rt_courant_factor=0.8
+rt_isIR=.false.
+X=0.76d0
+Y=0.24d0
+/
+
+&RT_GROUPS                        ! transparent groups: no cross sections, no dust
+groupL0=0.1,0.5,1.0,13.6
+groupL1=0.5,1.0,13.6,0.0
+group_csn(1,:)=0.,0.,0.
+group_cse(1,:)=0.,0.,0.
+group_csn(2,:)=0.,0.,0.
+group_cse(2,:)=0.,0.,0.
+group_csn(3,:)=0.,0.,0.
+group_cse(3,:)=0.,0.,0.
+group_csn(4,:)=0.,0.,0.
+group_cse(4,:)=0.,0.,0.
+group_egy=0.3,0.75,5.,20.
+kappaAbs=0.,0.,0.,0.
+kappaSc=0.,0.,0.,0.
+spec2group=4,4,4
+/

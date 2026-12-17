@@ -1,0 +1,133 @@
+! Porting test osos-sink, run accretion: a pre-existing sink with angular momentum along z accretes
+! dense gas (threshold accretion) and returns jets_mass_fraction * osos_mass_fraction of it as bipolar
+! jets along z. Its protostar (Mstar = 0.5 Msink) emits only the accretion luminosity (osos_Lacc), in
+! transparent photon groups. Periodic box, no gravity.
+&RUN_PARAMS
+hydro=.true.
+rt=.true.
+poisson=.false.
+pic=.true.
+sink=.true.
+stellar=.false.
+static=.false.
+static_gas=.false.
+nremap=0
+ncontrol=10
+nstepmax=1000000
+/
+
+&AMR_PARAMS
+levelmin=4                        ! 16^3
+levelmax=5                        ! an unused extra level keeps the level hierarchy sinks need
+ngridmax=4000
+npartmax=1000
+boxlen=0.01                       ! 0.01 pc
+/
+
+&OUTPUT_PARAMS
+noutput=10
+tout=0.02,0.04,0.06,0.08,0.1,0.12,0.14,0.16,0.18,0.2   ! kyr
+/
+
+&UNITS_PARAMS
+units_length=3.080d+18             ! pc
+units_time=3.155760d+10             ! kyr
+units_density=1.0d-17
+/
+
+&INIT_PARAMS
+nregion=1
+region_type='square'
+x_center=0.005
+y_center=0.005
+z_center=0.005
+length_x=1.
+length_y=1.
+length_z=1.
+d_region=2.184920d+00             ! nH = 1e7 cm-3
+p_region=1.501663d-07             ! 10 K
+/
+
+&REFINE_PARAMS
+/
+
+&HYDRO_PARAMS
+gamma=1.666666666666667d0
+courant_factor=0.8
+riemann='hllc'
+slope_type=1
+pressure_fix=.true.
+/
+
+&COOLING_PARAMS
+cooling=.true.
+/
+
+&SINK_PARAMS
+osos=.true.
+osos_manual=.false.
+osos_Lint=.false.
+osos_Lacc=.true.
+hosokawa_file='Hosokawa_track.dat'
+osos_mass_fraction=0.5d0
+facc_star_lum=0.1d0
+coef_smooth_accret=0d0            ! accretion rate measured every coarse step
+jets_feedback_sink=.true.
+jets_mass_fraction=0.3333333333333333d0
+v_jets_frac=0.333d0
+cone_opening=60d0
+nsinkmax=1
+nlevelmax_sink=4
+create_sinks=.false.
+allow_merge_sink=.false.
+accretion_scheme='threshold'
+agn_acc_method='volume'
+n_sink=1d6
+c_acc=0.01d0                      ! accretes 1% of the gas above n_sink in the sink cloud per step
+mass_sink_seed=1.
+ir_cloud=1
+ir_cloud_massive=1
+/
+
+&STELLAR_PARAMS
+stellar_strategy='global'
+manual_flux=0.,0.,0.,0.
+nstellarmax=1
+stellar_msink_th=1d30
+imf_index=-2.35
+imf_low=8.
+imf_high=120.
+hii_t=1.
+sn_feedback_sink=.false.
+stellar_info=.false.
+/
+
+&RT_PARAMS
+rt_sink=.true.
+rt_star=.false.
+rt_otsa=.true.
+rt_c_fraction=1.0d-03
+rt_nsubcycle=1
+rt_flux_scheme='glf'
+rt_courant_factor=0.8
+rt_isIR=.false.
+X=0.76d0
+Y=0.24d0
+/
+
+&RT_GROUPS                        ! transparent groups: no cross sections, no dust
+groupL0=0.01,0.5,1.0,13.6          ! from 0.01 eV: the bands hold the ~1000 K blackbody
+groupL1=0.5,1.0,13.6,0.0
+group_csn(1,:)=0.,0.,0.
+group_cse(1,:)=0.,0.,0.
+group_csn(2,:)=0.,0.,0.
+group_cse(2,:)=0.,0.,0.
+group_csn(3,:)=0.,0.,0.
+group_cse(3,:)=0.,0.,0.
+group_csn(4,:)=0.,0.,0.
+group_cse(4,:)=0.,0.,0.
+group_egy=0.3,0.75,5.,20.
+kappaAbs=0.,0.,0.,0.
+kappaSc=0.,0.,0.,0.
+spec2group=4,4,4
+/

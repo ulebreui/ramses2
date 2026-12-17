@@ -1,0 +1,77 @@
+Self-test of the porting tests: the sink merger of namelist/sink_merger.nml (two sinks of unequal mass, half a
+finest cell apart and bound to each other, in uniform gas at rest), with the sinks read from ic_sink in the run
+directory (initfile='.'). After the merger: sink 1 m = 1.5e-3, x = (0.4996667, 0.5 + 0.01 t, 0.5), v = (0, 0.01, 0);
+sink 2 m = 0, merging id 1.
+
+&RUN_PARAMS
+hydro=.true.
+poisson=.true.
+ncontrol=1
+nrestart=0
+nremap=10
+nsubcycle=10*2,
+verbose=.false.
+debug=.false.
+pic=.true.
+/
+
+&AMR_PARAMS
+levelmin=5
+levelmax=8
+ngridtot=3000000
+nexpand=10*2,
+boxlen=1
+/
+
+&INIT_PARAMS
+nregion=1
+region_type(1)='square'
+x_center=0.5
+y_center=0.5
+z_center=0.5
+length_x=1.0
+length_y=1.0
+length_z=1.0
+exp_region=10.0
+d_region=1.0
+u_region=0.0
+v_region=0.0
+w_region=0.0
+p_region=0.999999
+initfile='.'
+filetype='ascii'
+/
+
+&OUTPUT_PARAMS
+tend=0.01
+/
+
+&UNITS_PARAMS
+units_density = 9.701214037999999e-23
+units_time = 392998825700775.44
+units_length = 5.4137730359807626e+20
+/
+
+&HYDRO_PARAMS
+gamma=1.00001
+courant_factor=0.8
+scheme='muscl'
+slope_type=1
+riemann='hllc'
+/
+
+&SINK_PARAMS
+sink=.true.
+nsinkmax=10
+sink_form=.false.
+sink_merge=.true.
+verbose_sink=.true.
+/
+
+&SINK_ACCRETION_PARAMS
+accretion_type=0 !no accretion
+/
+
+&REFINE_PARAMS
+sink_refine=.true.
+/

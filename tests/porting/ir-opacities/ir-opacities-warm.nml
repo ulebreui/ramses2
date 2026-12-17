@@ -1,0 +1,78 @@
+! Porting test ir-opacities, case warm: uniform static gas at T/mu = 200 K and an IR field at
+! T_rad = 150 K exchange energy through the Planck mean of the Vaytet et al. (2013) table.
+! Units: density 1.535536d-13 g/cm3, time 1.900000d+02 s (about one relaxation time), length = box.
+&RUN_PARAMS
+hydro=.true.
+rt=.true.
+static=.true.                   ! no hydro update: only the thermochemistry changes the gas
+nstepmax=100000
+ncontrol=1000
+/
+
+&AMR_PARAMS
+levelmin=3                      ! 8 identical cells, periodic: no transport
+levelmax=3
+ngridmax=100
+boxlen=1.0
+/
+
+&INIT_PARAMS
+nregion=1
+region_type(1)='square'
+x_center=0.5
+length_x=10.
+d_region=1.0
+p_region=1.8502175098d-03             ! T/mu = 200 K
+/
+
+&OUTPUT_PARAMS
+noutput=16
+tout=0.05,0.1,0.2,0.3,0.5,0.7,1.,1.5,2.,3.,5.,10.,20.,50.,100.,200. ! the exchange slows as the gas cools
+/
+
+&HYDRO_PARAMS
+gamma=1.6666666666666667
+/
+
+&UNITS_PARAMS
+units_density=1.535536d-13
+units_time=1.900000d+02
+units_length=5.696057d+08
+/
+
+&COOLING_PARAMS
+cooling=.true.
+z_ave=1.
+mu_gas=2.31                     ! the opacities are looked up at T/mu * mu_gas
+/
+
+&RT_PARAMS
+X=1d0
+Y=0d0
+rt_flux_scheme='glf'
+rt_courant_factor=0.8
+rt_c_fraction=1d-3
+rt_smooth=.true.
+rt_otsa=.true.
+rt_isIR=.true.
+rt_isIRtrap=.false.
+is_kIR_T=.true.
+rt_use_vaytet_opacities=.true.
+rt_nregion=1
+rt_region_type(1)='square'
+rt_reg_x_center=0.5
+rt_reg_length_x=10.
+rt_reg_group=1
+rt_n_region=2.3905900390d+10     ! IR photons per cm3: a T_rad^4 / (rt_c_fraction group_egy)
+/
+
+&RT_GROUPS
+groupL0=0.01
+groupL1=0.0
+kappaAbs=0.001
+kappaSc=0.001
+group_csn(1,:)=0.
+group_cse(1,:)=0.
+group_egy=0.1                   ! IR photon energy [eV]
+spec2group=1,1,1
+/

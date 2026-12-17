@@ -1,0 +1,9 @@
+_build/
+run_*/
+*.pdf
+*.png
+check.log
+build.log
+__pycache__/
+!reference.png
+!ramses2.png

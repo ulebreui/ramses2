@@ -1,0 +1,106 @@
+One cold clump in a uniform magnetic field in a 64^3 periodic box.
+A sink forms with virial surface terms enabled. With surface terms disabled,
+the magnetic volume term vetoes the sink. Both runs keep the virial gate on.
+
+From a clean build directory, compile with:
+make -C bin NDIM=3 HYDRO=1 GRAV=1 MHD=1 MPI=0
+
+From the RAMSESII root, run both cases in scratch directories:
+repo=$PWD
+surface_on=$(mktemp -d)
+surface_off=$(mktemp -d)
+(cd "$surface_on" && "$repo/bin/ramses3d" "$repo/namelist/sink_magnetic_surface.nml" > run.log)
+sed 's/^sink_virial_surface_terms=[.]true[.]$/sink_virial_surface_terms=.false./' "$repo/namelist/sink_magnetic_surface.nml" > "$surface_off/input.nml"
+(cd "$surface_off" && "$repo/bin/ramses3d" input.nml > run.log)
+for log in "$surface_on/run.log" "$surface_off/run.log"; do
+    grep -Fq 'Run completed' "$log" && grep -Eq 'Found +1 +relevant peaks' "$log" || exit 1
+done
+python3 "$repo/utils/py/plot_sink_formation.py" "$surface_on" "$surface_on/density.png" --magnetic-surface on
+python3 "$repo/utils/py/plot_sink_formation.py" "$surface_off" "$surface_off/density.png" --magnetic-surface off
+
+&RUN_PARAMS
+hydro=.true.
+poisson=.true.
+pic=.true.
+cosmo=.false.
+nrestart=0
+nstepmax=1
+nsubcycle=1
+ncontrol=1
+/
+
+&AMR_PARAMS
+levelmin=6
+levelmax=6
+ngridmax=50000
+ncachemax=1024
+boxlen=1d0
+/
+
+&BOUNDARY_PARAMS
+periodic=3*.true.
+/
+
+&INIT_PARAMS
+! One ambient region and five nested spheres centred on a grid cell.
+nregion=6
+region_type=6*'square'
+x_center=0.5d0,5*0.5078125d0
+y_center=0.5d0,5*0.5078125d0
+z_center=0.5d0,5*0.5078125d0
+length_x=2d0,0.36d0,0.28d0,0.18d0,0.08d0,0.014d0
+length_y=2d0,0.36d0,0.28d0,0.18d0,0.08d0,0.014d0
+length_z=2d0,0.36d0,0.28d0,0.18d0,0.08d0,0.014d0
+exp_region=6*2d0
+d_region=1d0,16d0,19d0,23d0,29d0,36d0
+p_region=6*0.02d0
+C_ave=16d0
+/
+
+&OUTPUT_PARAMS
+tend=1d0
+foutput=1
+nfile=1
+output_amr=.true.
+output_hydro=.true.
+output_part=.true.
+output_grav=.false.
+/
+
+&UNITS_PARAMS
+units_length=3.085677581d18
+units_density=1d-21
+units_time=1.224057d14
+/
+
+&HYDRO_PARAMS
+gamma=1.666666666666667d0
+courant_factor=0.03d0
+slope_type=1
+riemann='hlld'
+riemann2d='llf'
+/
+
+&SINK_PARAMS
+sink=.true.
+sink_form=.true.
+nsinkmax=32
+rho_type_sink=4
+sink_density_threshold=5d0
+sink_relevance_threshold=1.5d0
+sink_mass_threshold=0.1d0
+sink_nstar_frac=0d0
+sink_mseed=0.0003d0
+sink_recenter_on_peak=.false.
+sink_virial_check=.true.
+sink_virial_surface_terms=.true.
+sink_require_contraction=.false.
+/
+
+&SINK_ACCRETION_PARAMS
+accretion_type=0
+/
+
+&CORE_PARAMS
+core_form=.false.
+/

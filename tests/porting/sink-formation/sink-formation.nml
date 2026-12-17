@@ -1,0 +1,76 @@
+! Porting test sink-formation: three spherical clumps in a periodic box, code units with G = 1.
+!   A, x = 0.3: cold, dense (rho = 100, thermal / gravitational energy 0.1): collapses first.
+!   B, x = 0.7: cold, less dense (rho = 50, ratio 0.28): collapses later, past d_sink = 300.
+!   C, z = 0  : hot and dense (rho = 400 > d_sink from the start, ratio 2): not bound, expands.
+! A, B and the hot background (rho = 1) have the same pressure. Adiabatic gas, no cooling.
+! This branch forms one sink, at A: C is not contracting nor gravitationally dominated, and B lies
+! within 1000 ir_cloud dx_min of the sink of A. Upstream criteria would also form sinks at C and B.
+&RUN_PARAMS
+hydro=.true.
+poisson=.true.
+pic=.true.
+sink=.true.
+clumpfind=.true.
+nremap=0
+ncontrol=10
+nstepmax=100000
+/
+
+&AMR_PARAMS
+levelmin=5                        ! 32^3
+levelmax=6                        ! unused: sinks need a level above levelmin
+ngridmax=20000
+npartmax=20000
+boxlen=1.0
+/
+
+&OUTPUT_PARAMS
+noutput=6
+tout=0.,0.02,0.04,0.06,0.08,0.1   ! free-fall times: A 0.054, B 0.077
+/
+
+&UNITS_PARAMS
+units_density=1d-20
+units_length=3.08d18
+units_time=3.8708d13              ! 1 / sqrt(G units_density): G = 1 in code units
+/
+
+&INIT_PARAMS
+nregion=4
+region_type(1:4)='square','square','square','square'
+exp_region=10,2,2,2               ! background cube, then spheres
+x_center=0.5,0.3,0.7,0.5
+y_center=0.5,0.5,0.5,0.5
+z_center=0.5,0.5,0.5,0.0
+length_x=10.,0.2,0.24,0.12
+length_y=10.,0.2,0.24,0.12
+length_z=10.,0.2,0.24,0.12
+d_region=1.,100.,50.,400.
+p_region=10.1,10.1,10.1,1159.
+/
+
+&REFINE_PARAMS
+/
+
+&HYDRO_PARAMS
+gamma=1.6666666666666667
+courant_factor=0.5
+riemann='hllc'
+slope_type=1
+pressure_fix=.true.
+/
+
+&CLUMPFIND_PARAMS
+density_threshold=10.
+clinfo=.true.
+/
+
+&SINK_PARAMS
+create_sinks=.true.
+accretion_scheme='threshold'
+d_sink=300.                       ! code units
+ir_cloud=4
+mass_sink_seed=0.1                  ! Msun (clump A holds 62 Msun)
+allow_merge_sink=.false.
+nsinkmax=10
+/

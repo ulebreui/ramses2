@@ -1,0 +1,88 @@
+! Porting test adaptive-c, run front: a square source at the left of a transparent 1D box emits a
+! photon flux F into +x. With rt_nsubcycle=8 the hydro step lasts 8 RT Courant steps c0 at the
+! configured c; adaptive c takes substeps at c, c/2, c/4 (the floor), c/4, of c0, 2 c0, 4 c0 and the
+! remaining c0, so the front advances 3.25 c c0 per hydro step (8 c c0 with a constant c), and behind
+! it the output c N equals F at every c.
+&RUN_PARAMS
+hydro=.true.
+rt=.true.
+static=.true.
+nstepmax=100000
+ncontrol=1000
+/
+
+&AMR_PARAMS
+levelmin=7                      ! 128 cells
+levelmax=7
+ngridmax=2000
+boxlen=1.0
+/
+
+&INIT_PARAMS
+nregion=1
+region_type(1)='square'
+x_center=0.5
+length_x=10.
+d_region=1.
+p_region=1.
+/
+
+&OUTPUT_PARAMS
+noutput=3
+tout=0.332291697023,0.665625060808,0.998958424593
+! Half a step c0 before 20, 40 and 60 hydro steps of 8 c0, c0 = 0.8 dx / (3 rt_c), at the configured c.
+/
+
+&BOUNDARY_PARAMS
+nboundary=2
+ibound_min=-1,+1
+ibound_max=-1,+1
+bound_type= 2, 2
+/
+
+&RT_PARAMS
+X=1d0
+Y=0d0
+rt_flux_scheme='glf'
+rt_courant_factor=0.8
+rt_c_fraction=1.0d-02
+rt_otsa=.true.
+rt_isIR=.false.
+rt_nsubcycle=8
+rt_adaptive_c_subcycle=.true.
+rt_adaptive_c_initial_fraction=1.0d-02
+rt_adaptive_c_multiplier=0.5     ! substeps at c, c/2, c/4, c/4, ...
+rt_adaptive_c_min_fraction=2.50d-03
+rt_nsource=1
+rt_source_type(1)='square'
+rt_src_x_center=0.00390625
+rt_src_length_x=0.0078125       ! the first cell
+rt_src_group=1
+rt_n_source=1d18                ! photon flux F [cm-2 s-1]: N = F / c in the source cell
+rt_u_source=1.
+/
+
+&HYDRO_PARAMS
+gamma=1.6666666666666667
+/
+
+&UNITS_PARAMS
+units_density=1d-20
+units_time=4.269620d+06                 ! box crossing time at the configured reduced light speed
+units_length=1.280000d+15
+/
+
+&COOLING_PARAMS
+cooling=.false.
+/
+
+&RT_GROUPS
+groupL0=13.6
+groupL1=0.0
+kappaAbs=0.
+kappaSc=0.
+group_csn(1,:)=0.
+group_cse(1,:)=0.
+group_egy=20.
+spec2group=1,1,1
+/

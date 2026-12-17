@@ -1,0 +1,56 @@
+! Porting test iso-jeans, run off: Jeans refinement (n_jeans = 4) of five uniform slabs, iso_jeans=.false..
+!   x in [0.0,0.2]: rho = 1e-12 g/cm3, T = 1000 K: below rho_iso: warm gas refined as Tp_jeans gas
+!   x in [0.2,0.4]: rho = 1e-12 g/cm3, T = 1 K: below rho_iso, colder than Tp_jeans: own sound speed
+!   x in [0.4,0.6]: rho = 1e-07 g/cm3, T = 100000 K: between rho_iso and rho_star: interpolated
+!   x in [0.6,0.8]: rho = 4e-06 g/cm3, T = 100000 K: between rho_iso and rho_star: interpolated
+!   x in [0.8,1.0]: rho = 3e-05 g/cm3, T = 70000 K: above rho_star: adiabatic sound speed
+! The mesh is built at t = 0 and written; G = 1 in code units.
+&RUN_PARAMS
+hydro=.true.
+poisson=.true.
+static=.true.
+nstepmax=0
+nsubcycle=12*1                    ! no subcycling: the one coarse step RAMSES takes before stopping stays cheap
+/
+
+&AMR_PARAMS
+levelmin=7
+levelmax=18
+ngridmax=200000
+boxlen=1.0
+/
+
+&REFINE_PARAMS
+jeans_refine=12*4.
+iso_jeans=.false.
+Tp_jeans=10.
+/
+
+&OUTPUT_PARAMS
+noutput=1
+tout=0.
+/
+
+&UNITS_PARAMS
+units_density=1.0d-10
+units_time=3.870832d+08             ! 1 / sqrt(G units_density)
+units_length=1.2d+16
+/
+
+&INIT_PARAMS
+nregion=5
+region_type(1:5)='square','square','square','square','square'
+x_center=0.1,0.3,0.5,0.7,0.9
+length_x=0.2,0.2,0.2,0.2,0.2
+d_region=1.0000d-02,1.0000d-02,1.0000d+03,4.0000d+04,3.0000d+05
+p_region=3.6503285608d-07,3.6503285608d-10,3.6503285608d+00,1.4601314243d+02,7.6656899776d+02
+/
+
+&HYDRO_PARAMS
+gamma=1.6666666666666667
+/
+
+&COOLING_PARAMS
+cooling=.false.
+mu_gas=2.37
+/
