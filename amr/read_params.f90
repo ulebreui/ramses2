@@ -229,6 +229,19 @@ subroutine m_read_params(pst)
   real(kind=8)::Mach=0.0d0
   real(kind=8)::r0_box=0.0d0   ! >0: boxlen = r0_box*r0 (COLLAPSE_ISM)
 
+  ! Collapsing cloud of RAMSES-PL (INIT=CLOUD); mass_c, delta_rho and theta_mag above are shared
+  real(kind=8)::cont=10.0d0             ! Density contrast between the centre and the edge of the core
+  real(kind=8)::rap=1.0d0               ! Axis ratio of the core (z over x and y)
+  real(kind=8)::ff_sct=1.0d0            ! Free-fall time over sound-crossing time
+  real(kind=8)::ff_rt=0.0d0             ! Free-fall time over rotation time
+  real(kind=8)::ff_act=0.0d0            ! Free-fall time over Alfven-crossing time (field not ported: 0)
+  real(kind=8)::ff_vct=0.0d0            ! Free-fall time over turbulent-crossing time (reads init_turb.data)
+  real(kind=8)::bl_fac=1.0d0            ! Box size in units of the computed one
+#define CLOUD 14
+#if INIT==CLOUD
+  real(kind=8)::cloud_mass,cloud_cs,cloud_r0,cloud_dc,cloud_zeta
+#endif
+
 
   ! Initial condition files for each level
   logical::multiple=.false.
@@ -679,6 +692,7 @@ subroutine m_read_params(pst)
        & ,length_x,length_y,length_z,exp_region,boxlen_ini &
        & ,ic_scale_l,ic_scale_v,ic_scale_m &
        & ,mass_c,alpha_dense_core,beta_dense_core,crit,delta_rho,contrast,theta_mag,Mach,r0_box &
+       & ,cont,rap,ff_sct,ff_rt,ff_act,ff_vct,bl_fac &
 #if NENER>0
        & ,prad_region &
 #endif
@@ -1754,6 +1768,24 @@ subroutine m_read_params(pst)
   endif
 #endif
 
+#if INIT==CLOUD
+  ! Collapsing cloud: parameters
+#ifdef UNITS
+  write(*,*)'Error: INIT=CLOUD needs the units of the namelist (no UNITS= at compilation)'
+  nml_ok=.false.
+#endif
+  if(cont<=1.0d0.or.rap<=0.0d0.or.ff_sct<=0.0d0.or.mass_c<=0.0d0.or.bl_fac<=0.0d0.or.eos_T2<=0.0d0)then
+     write(*,*)'Error: INIT=CLOUD needs cont>1 and mass_c, rap, ff_sct, bl_fac, eos_T2 > 0'
+     nml_ok=.false.
+  endif
+#ifdef MHD
+  if(ff_act/=0.0d0)then
+     write(*,*)'Error: INIT=CLOUD sets no magnetic field yet: use ff_act=0'
+     nml_ok=.false.
+  endif
+#endif
+#endif
+
   if(.not. nml_ok)then
      write(*,*)'Too many errors in the namelist'
      write(*,*)'Aborting...'
@@ -1838,6 +1870,17 @@ subroutine m_read_params(pst)
           & /(5.0d0*kB*eos_T2)/units_length
      write(*,'(" COLLAPSE_ISM: r0 = ",ES13.6,", boxlen = ",ES13.6," (code units)")')boxlen/r0_box,boxlen
   endif
+#endif
+#if INIT==CLOUD
+  ! Collapsing cloud: box size (twice the major axis of the core, times bl_fac) and mass of the mass
+  ! refinement criterion (mass_sph)
+  cloud_mass=mass_c*M_sun/(units_density*units_length**3)
+  cloud_cs=sqrt(eos_T2/(mH/kB*(units_length/units_time)**2))
+  call cloud_core(cloud_mass,cont,rap,ff_sct,cloud_cs,cloud_r0,cloud_dc,cloud_zeta)
+  boxlen=bl_fac*cloud_r0*cloud_zeta*max(rap,1.0d0)*4.0d0
+  mass_sph=cloud_dc/cont*(boxlen*0.5d0**levelmin)**3
+  write(*,'(" CLOUD: r_0 = ",ES23.16,", rho_c = ",ES23.16,", zeta = ",ES23.16)')cloud_r0,cloud_dc,cloud_zeta
+  write(*,'(" CLOUD: boxlen = ",ES23.16,", mass_sph = ",ES23.16," (code units)")')boxlen,mass_sph
 #endif
   s%r%boxlen=boxlen
 
@@ -2051,6 +2094,13 @@ subroutine m_read_params(pst)
   s%r%contrast=contrast
   s%r%theta_mag=theta_mag
   s%r%Mach=Mach
+  s%r%cont=cont
+  s%r%rap=rap
+  s%r%ff_sct=ff_sct
+  s%r%ff_rt=ff_rt
+  s%r%ff_act=ff_act
+  s%r%ff_vct=ff_vct
+  s%r%bl_fac=bl_fac
 
 
   s%r%boxlen_ini=boxlen_ini

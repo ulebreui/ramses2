@@ -62,3 +62,13 @@ This sets of parameters, contained in the namelist block `&INIT_PARAMS`. This is
 | `cr_fx_region=0.0`  | `real arrays` | X component of the cosmic ray flux in the region. |
 | `cr_fy_region=0.0`  | `real arrays` | Y component of the cosmic ray flux in the region. |
 | `cr_fz_region=0.0`  | `real arrays` | Z component of the cosmic ray flux in the region. |
+| `mass_c=1.0` | `real` | Core mass in solar masses of `INIT=CLOUD` and `INIT=COLLAPSE_ISM`. |
+| `delta_rho=0.0` | `real` | Amplitude of the m = 2 density perturbation of `INIT=CLOUD` and `INIT=COLLAPSE_ISM`. |
+| `theta_mag=0.0` | `real` | Angle in degrees between the rotation axis and the magnetic field. `INIT=CLOUD`: the rotation axis is (cos `theta_mag`, sin `theta_mag`, 0). |
+| `cont=10.0` | `real` | `INIT=CLOUD`: density contrast between the centre and the edge of the core (> 1). |
+| `rap=1.0` | `real` | `INIT=CLOUD`: axis ratio of the core (z over x and y). |
+| `ff_sct=1.0` | `real` | `INIT=CLOUD`: free-fall time over sound-crossing time; sets the core radius and central density. |
+| `ff_rt=0.0` | `real` | `INIT=CLOUD`: free-fall time over rotation time. |
+| `ff_act=0.0` | `real` | `INIT=CLOUD`: free-fall time over Alfven-crossing time. Must be 0: the magnetic field of the cloud is not implemented. |
+| `ff_vct=0.0` | `real` | `INIT=CLOUD`: free-fall time over turbulent-crossing time. If not 0, the turbulent velocity field is read from `init_turb.data`. |
+| `bl_fac=1.0` | `real` | `INIT=CLOUD`: box size in units of the computed one. |

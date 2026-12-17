@@ -8,7 +8,8 @@ reference results of the RAMSES-PL dev branch (reference.npz, reference.png). Fo
    statement of the source tree declares (for the test's build flags) makes the test MISSING, and the
    unknown names are listed; nothing is built;
 2. builds RAMSES-2 with the test's flags in a private build tree (_build/<hash>/bin);
-3. runs each namelist in its own run_<name>/ folder, then check.py, which prints PASSED or FAILED.
+3. runs each namelist of RUNS in its own run_<name>/ folder, and each namelist of FAILS, which must stop
+   (a check of the input); then check.py, which prints PASSED or FAILED.
 
     python3 run.py                       # all tests
     python3 run.py self-test-cells cloud-ic
@@ -45,10 +46,11 @@ def read_cfg(path):
     cfg['FLAGS'] = cfg.get('FLAGS', '').split()
     cfg['RUNS'] = cfg.get('RUNS', '').split()
     cfg['INPUTS'] = cfg.get('INPUTS', '').split()
+    cfg['FAILS'] = cfg.get('FAILS', '').split()
     cfg['MAKEFILE'] = cfg.get('MAKEFILE', 'bin/Makefile')
     cfg['NCPU'] = int(cfg['NCPU']) if 'NCPU' in cfg else None
-    if not cfg['RUNS']:
-        raise SystemExit(f'{path}: no RUNS')
+    if not cfg['RUNS'] and not cfg['FAILS']:
+        raise SystemExit(f'{path}: no RUNS or FAILS')
     return cfg
 
 
@@ -165,7 +167,7 @@ def missing_parameters(ramses, cfg, test_dir):
     """Namelist groups and variables of the test that this RAMSES tree does not read, as a list of strings."""
     declared = declared_namelists(ramses, make_values(cfg['FLAGS']))
     used = {}
-    for nml in cfg['RUNS']:
+    for nml in cfg['RUNS'] + cfg['FAILS']:
         for group, names in used_namelists(test_dir / nml).items():
             used.setdefault(group, set()).update(names)
     missing = []
@@ -216,7 +218,7 @@ def find_input(name, test_dir, ramses):
     raise RuntimeError(f'input file {name} not found (set PORT_INPUT_DIRS)')
 
 
-def run_namelist(exe, nml, test_dir, inputs, ncpu, args):
+def run_namelist(exe, nml, test_dir, inputs, ncpu, args, must_fail=False):
     run_dir = test_dir / ('run_' + Path(nml).stem)
     if run_dir.exists():
         shutil.rmtree(run_dir)
@@ -232,7 +234,9 @@ def run_namelist(exe, nml, test_dir, inputs, ncpu, args):
         handle.flush()
         result = subprocess.run(command, cwd=run_dir, stdout=handle, stderr=subprocess.STDOUT,
                                 timeout=args.timeout)
-    if result.returncode:
+    if must_fail and not result.returncode:
+        raise RuntimeError(f'run {nml} should have stopped, see {run_dir / "run.log"}')
+    if result.returncode and not must_fail:
         raise RuntimeError(f'run {nml} failed, see {run_dir / "run.log"}')
 
 
@@ -279,6 +283,9 @@ def main():
                 for nml in cfg['RUNS']:
                     print(f'[{name}] running {nml} on {ncpu} processes', flush=True)
                     run_namelist(exe, nml, test_dir, inputs, ncpu, args)
+                for nml in cfg['FAILS']:
+                    print(f'[{name}] running {nml} on {ncpu} processes (must stop)', flush=True)
+                    run_namelist(exe, nml, test_dir, inputs, ncpu, args, must_fail=True)
             print(f'[{name}] checking', flush=True)
             check = subprocess.run([sys.executable, 'check.py'], cwd=test_dir, env=env,
                                    capture_output=True, text=True)

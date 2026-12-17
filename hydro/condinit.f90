@@ -2,11 +2,46 @@
 !================================================================
 !================================================================
 !================================================================
+module condinit_turb_module
+contains
+subroutine read_init_turb(filename,vturb)
+  !--------------------------------------------------------------
+  ! A routine to read a turbulent velocity field in the format of
+  ! the RAMSES_ISM file init_turb.data: a line n, ind, seed1, seed2,
+  ! seed3, then n**3 lines x, y, z, vx, vy, vz, with x fastest.
+  ! Used by INIT=COLLAPSE_ISM and INIT=CLOUD.
+  !--------------------------------------------------------------
+  implicit none
+  character(len=*),intent(in)::filename
+  real(kind=8),dimension(:,:,:,:),allocatable,intent(out)::vturb
+  integer::nt,ii,jj,kk
+  real(kind=8),dimension(1:4)::idum   ! ind, seed1, seed2, seed3 (reals, as in RAMSES_ISM)
+  real(kind=8)::xi,yi,zi,vx,vy,vz
+
+  open(20,file=filename,form='formatted',status='old')
+  read(20,*)nt,idum(1:4)
+  allocate(vturb(1:3,1:nt,1:nt,1:nt))
+  do kk=1,nt
+     do jj=1,nt
+        do ii=1,nt
+           read(20,*)xi,yi,zi,vx,vy,vz
+           vturb(1:3,ii,jj,kk)=(/vx,vy,vz/)
+        end do
+     end do
+  end do
+  close(20)
+end subroutine read_init_turb
+end module condinit_turb_module
+!================================================================
+!================================================================
+!================================================================
+!================================================================
 subroutine condinit(r,g,x,q,dx,nn)
   use amr_parameters, only: ndim, nvector
   use hydro_parameters, only: nvar, nener
   use amr_commons, only: run_t, global_t
   use input_hydro_condinit_module, only: region_condinit
+  use condinit_turb_module, only: read_init_turb
   use constants, only: kB, mH, M_sun, factG_in_cgs
   implicit none
   type(run_t)::r
@@ -44,6 +79,7 @@ subroutine condinit(r,g,x,q,dx,nn)
 #define COLLAPSE 11
 #define CPAW 12
 #define COLLAPSE_ISM 13
+#define CLOUD 14
 
   real(kind=8)::pi
 #ifdef DO_CR
@@ -108,10 +144,18 @@ subroutine condinit(r,g,x,q,dx,nn)
   real(kind=8)::x0,y0,z0,rs,phi
   real(kind=8)::r0,d0,cs2,omega0,B0,mass_c_cu,scale_m
   real(kind=8)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
-  real(kind=8)::th,ct,st,xr,yr,xi,yi,zi,vx,vy,vz,vrms,v2sum
+  real(kind=8)::th,ct,st,xr,yr,xi,yi,zi,vrms,v2sum
   real(kind=8),dimension(1:3)::vt,vsum
   integer::ii,jj,kk,it,jt,kt,nt,nin
-  real(kind=8),dimension(1:4)::idum   ! ind, seed1, seed2, seed3 (reals, as in RAMSES_ISM)
+  real(kind=8),dimension(:,:,:,:),allocatable,save::vturb
+  real(kind=8),dimension(1:3),save::vmean=0.0d0
+  real(kind=8),save::vfac=0.0d0
+#elif INIT==CLOUD
+  integer::i,ii,jj,kk,it,jt,kt,nt
+  real(kind=8)::xx,yy,zz,xi,yi,zi,eli,phi,th,ltb,dw,mtot
+  real(kind=8)::mass_cu,cs,r_0,d_c,zeta,omega,p_wnm,vrms
+  real(kind=8)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
+  real(kind=8),dimension(1:3)::vsum,v2sum
   real(kind=8),dimension(:,:,:,:),allocatable,save::vturb
   real(kind=8),dimension(1:3),save::vmean=0.0d0
   real(kind=8),save::vfac=0.0d0
@@ -490,17 +534,14 @@ subroutine condinit(r,g,x,q,dx,nn)
 
   ! Read the turbulent velocity field once (format of RAMSES_ISM init_turb.data)
   if(r%Mach>0.0d0.and..not.allocated(vturb))then
-     open(20,file='init_turb.data',form='formatted',status='old')
-     read(20,*)nt,idum(1:4)
-     allocate(vturb(1:3,1:nt,1:nt,1:nt))
+     call read_init_turb('init_turb.data',vturb)
+     nt=size(vturb,2)
      vsum=0.0d0
      v2sum=0.0d0
      nin=0
      do kk=1,nt
         do jj=1,nt
            do ii=1,nt
-              read(20,*)xi,yi,zi,vx,vy,vz
-              vturb(1:3,ii,jj,kk)=(/vx,vy,vz/)
               xi=r%box_size(1)*((ii-0.5d0)/nt)-x0
               yi=r%box_size(2)*((jj-0.5d0)/nt)-y0
               zi=r%box_size(3)*((kk-0.5d0)/nt)-z0
@@ -512,7 +553,6 @@ subroutine condinit(r,g,x,q,dx,nn)
            end do
         end do
      end do
-     close(20)
      vmean=vsum/dble(nin)
      vrms=sqrt(v2sum/dble(nin)-sum(vmean)**2)   ! same estimator as RAMSES_ISM
      vfac=r%Mach*sqrt(cs2)/vrms
@@ -548,6 +588,88 @@ subroutine condinit(r,g,x,q,dx,nn)
         q(i,2:4)=vt(1:3)
      endif
      q(i,5)=q(i,1)*cs2
+  end do
+#endif
+
+#if INIT==CLOUD
+#if NDIM<3
+#error "INIT=CLOUD needs NDIM=3"
+#endif
+  ! Collapsing cloud of RAMSES-PL (condinit_cloud): rho = rho_c/(1+r^2/r_0^2) (1+delta_rho cos 2 phi) out
+  ! to r = zeta r_0 (an ellipsoid of axis ratio rap along z), rho_c/cont/10 outside; P = rho c_s^2, at least
+  ! that of the warm neutral medium; solid-body rotation and optional turbulence. The box size is set in
+  ! read_params. The other variables (passive scalars, magnetic field) are those of region_condinit.
+  call region_condinit(r,g,x,q,dx,nn)
+  call units(r,g,scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
+  mass_cu=r%mass_c*M_sun/(scale_d*scale_l**3)
+  cs=sqrt(r%eos_T2/scale_T2)                       ! isothermal sound speed (eos_T2 = T/mu)
+  call cloud_core(mass_cu,r%cont,r%rap,r%ff_sct,cs,r_0,d_c,zeta)
+  omega=r%ff_rt*2.0d0*pi*sqrt(32.0d0*d_c/3.0d0/pi)
+  p_wnm=8000.0d0/scale_T2*0.5d0/scale_nH           ! warm neutral medium: T = 8000 K, nH = 0.5 cm-3
+  th=r%theta_mag*pi/180.0d0                        ! rotation axis (cos th, sin th, 0)
+  ltb=r%boxlen/r%bl_fac                            ! side of the turbulent velocity field
+
+  ! Read the turbulent velocity field once, and scale it so that its density-weighted rms
+  ! velocity in the core is ff_vct r_0 / t_ff (t_ff = (3 pi / 32 rho_c)^1/2, G = 1)
+  if(r%ff_vct/=0.0d0.and..not.allocated(vturb))then
+     call read_init_turb('init_turb.data',vturb)
+     nt=size(vturb,2)
+     vsum=0.0d0
+     v2sum=0.0d0
+     mtot=0.0d0
+     do kk=1,nt
+        do jj=1,nt
+           do ii=1,nt
+              xi=ltb*((ii-0.5d0)/nt-0.5d0)
+              yi=ltb*((jj-0.5d0)/nt-0.5d0)
+              zi=ltb*((kk-0.5d0)/nt-0.5d0)
+              eli=(xi/r_0)**2+(yi/r_0)**2+(zi/(r_0*r%rap))**2
+              if(eli<zeta**2)then
+                 dw=d_c/(1.0d0+eli)
+                 vsum=vsum+dw*vturb(1:3,ii,jj,kk)
+                 v2sum=v2sum+dw*vturb(1:3,ii,jj,kk)**2
+                 mtot=mtot+dw
+              endif
+           end do
+        end do
+     end do
+     vmean=vsum/mtot
+     vrms=sqrt(sum(v2sum/mtot-vmean**2))
+     vfac=r%ff_vct*sqrt(32.0d0*d_c/3.0d0/pi)*r_0/vrms
+     if(g%myid==1)write(*,'(" CLOUD: init_turb.data n=",I0,", v_rms=",ES12.5,", factor=",ES12.5)')nt,vrms,vfac
+  endif
+
+  do i=1,nn
+     xx=x(i,1)-0.5d0*r%box_size(1)
+     yy=x(i,2)-0.5d0*r%box_size(2)
+     zz=x(i,3)-0.5d0*r%box_size(3)
+     eli=(xx/r_0)**2+(yy/r_0)**2+(zz/(r_0*r%rap))**2
+     if(eli<=zeta**2)then
+        ! Core, with the m = 2 perturbation about the rotation axis
+        phi=atan2(zz,cos(th)*xx-sin(th)*yy)
+        q(i,1)=d_c/(1.0d0+eli)*(1.0d0+r%delta_rho*cos(2.0d0*phi))
+        q(i,5)=max(q(i,1)*cs**2,p_wnm)
+     else
+        ! External medium, warmer than the warm neutral medium by 1/0.8
+        q(i,1)=d_c/r%cont/10.0d0
+        q(i,5)=max(q(i,1)*cs**2,p_wnm/0.8d0)
+     endif
+     q(i,2:4)=0.0d0
+     if(max(abs(xx),abs(yy),abs(zz))<=0.5d0*ltb)then
+        ! Turbulence (nearest point of the field, periodic), then rotation inside r < zeta rap r_0
+        if(allocated(vturb))then
+           nt=size(vturb,2)
+           it=1+modulo(int((xx/ltb+0.5d0)*nt),nt)
+           jt=1+modulo(int((yy/ltb+0.5d0)*nt),nt)
+           kt=1+modulo(int((zz/ltb+0.5d0)*nt),nt)
+           q(i,2:4)=vfac*(vturb(1:3,it,jt,kt)-vmean)
+        endif
+        if((xx/r_0)**2+(yy/r_0)**2+(zz/r_0)**2<(zeta*r%rap)**2)then
+           q(i,2)=q(i,2)-omega*zz*sin(th)
+           q(i,3)=q(i,3)+omega*zz*cos(th)
+           q(i,4)=q(i,4)+omega*(xx*sin(th)-yy*cos(th))
+        endif
+     endif
   end do
 #endif
 
@@ -602,3 +724,34 @@ subroutine condinit(r,g,x,q,dx,nn)
 
 
 end subroutine condinit
+!================================================================
+!================================================================
+!================================================================
+!================================================================
+subroutine cloud_core(mass,cont,rap,ff_sct,cs,r_0,d_c,zeta)
+  !--------------------------------------------------------------
+  ! A routine to compute the radius r_0, the central density d_c
+  ! and zeta = r_ext/r_0 of the core of INIT=CLOUD, in code units
+  ! (G = 1): rho = d_c/(1+r^2/r_0^2) out to r = zeta r_0, of mass
+  ! `mass`, centre-to-edge contrast cont, axis ratio rap, and
+  ! free-fall time over sound-crossing time ff_sct for the sound
+  ! speed cs. Used by read_params (box size) and condinit.
+  !--------------------------------------------------------------
+  implicit none
+  real(kind=8),intent(in)::mass,cont,rap,ff_sct,cs
+  real(kind=8),intent(out)::r_0,d_c,zeta
+  real(kind=8)::pi,res_int
+  integer::i
+
+  pi=acos(-1.0d0)
+  zeta=sqrt(cont-1.0d0)
+  ! Integral of the mass: mass = 2 pi rap d_c r_0^3 res_int
+  res_int=0.0d0
+  do i=1,1000
+     res_int=res_int+log(1.0d0+(zeta/1000.0d0*i)**2)*zeta/1000.0d0
+  end do
+  res_int=zeta*log(1.0d0+zeta**2)-res_int
+  ! ff_sct = (3 pi / 32 d_c)^1/2 cs / r_0
+  r_0=mass/(2.0d0*pi*rap*res_int)*ff_sct**2/(3.0d0*pi/32.0d0)/cs**2
+  d_c=mass/(2.0d0*pi*rap*res_int)/r_0**3
+end subroutine cloud_core

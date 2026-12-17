@@ -1,0 +1,37 @@
+! Porting test cloud-ic-mhd, input check: the cloud of cloud-ic.nml with ff_act = 0.1 in an MHD build: the run
+! must stop with 'INIT=CLOUD sets no magnetic field yet'.
+&RUN_PARAMS
+hydro=.true.
+nstepmax=1
+/
+&OUTPUT_PARAMS
+tend=1.0
+/
+&AMR_PARAMS
+levelmin=5
+levelmax=5
+ngridmax=10000
+/
+&UNITS_PARAMS
+units_density=3.835825949d-24
+units_time=1.97641187d15
+units_length=3.08568d18
+/
+&INIT_PARAMS
+mass_c=1.
+rap=1.
+cont=10.
+ff_sct=0.35
+ff_rt=0.1
+ff_act=0.1
+ff_vct=0.
+theta_mag=0.
+bl_fac=1.
+delta_rho=0.1
+/
+&HYDRO_PARAMS
+gamma=1.6666666666666667
+/
+&COOLING_PARAMS
+eos_T2=4.329004329004329
+/

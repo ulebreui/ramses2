@@ -386,3 +386,55 @@ def cloud_parameters(mass_msun, cont, rap, ff_sct, ff_rt, bl_fac, t2_eos, unit_d
     boxlen = bl_fac * r_0 * zeta * max(rap, 1.0) * 4.0
     omega = ff_rt * 2 * pi * np.sqrt(32 * d_c / 3 / pi)
     return {'r_0': r_0, 'd_c': d_c, 'boxlen': boxlen, 'omega': omega, 'cs': cs, 'zeta': zeta, 'scale_t2': scale_t2}
+
+
+LOG_FLOAT = r'([-+0-9.Ee]+)'
+
+
+def cloud_expected(nml, data, log):
+    """INIT=CLOUD: the parameters printed in the log, the formulas with the pi of the run (the value whose box length
+    is closest to the printed one) and the expected density, pressure and velocity of every cell of output data."""
+    get = lambda name: namelist(nml, name)  # noqa: E731
+    printed = dict(zip(('r_0', 'd_c', 'zeta'), map(float, re.search(
+        rf'CLOUD: r_0 =\s*{LOG_FLOAT}, rho_c =\s*{LOG_FLOAT}, zeta =\s*{LOG_FLOAT}', log).groups())))
+    printed['boxlen'], printed['mass_sph'] = map(float, re.search(
+        rf'CLOUD: boxlen =\s*{LOG_FLOAT}, mass_sph =\s*{LOG_FLOAT}', log).groups())
+    candidates = {name: cloud_parameters(get('mass_c'), get('cont'), get('rap'), get('ff_sct'), get('ff_rt'),
+                                         get('bl_fac'), get('eos_T2'), data['unit_d'], data['unit_l'], data['unit_t'],
+                                         pi=value) | {'pi': value}
+                  for name, value in PI_VALUES.items()}
+    pi_name = min(candidates, key=lambda name: abs(candidates[name]['boxlen'] / printed['boxlen'] - 1))
+    par = candidates[pi_name] | {'pi_name': pi_name, 'printed': printed}
+    # Mass of the mass refinement criterion: rho_c / cont (boxlen / 2**levelmin)**3
+    par['mass_sph'] = par['d_c'] / get('cont') * (par['boxlen'] / 2 ** get('levelmin')) ** 3
+    delta, theta, cont, rap = get('delta_rho'), np.radians(get('theta_mag')), get('cont'), get('rap')
+    zeta, r_0, d_c, cs, omega = par['zeta'], par['r_0'], par['d_c'], par['cs'], par['omega']
+    x, y, z = (data[k] - 0.5 * par['boxlen'] for k in ('x', 'y', 'z'))
+    eli = (x / r_0) ** 2 + (y / r_0) ** 2 + (z / (r_0 * rap)) ** 2
+    core = eli <= zeta ** 2
+    phi = np.arctan2(z, np.cos(theta) * x - np.sin(theta) * y)
+    rho = np.where(core, d_c / (1 + eli) * (1 + delta * np.cos(2 * phi)), d_c / cont / 10.0)
+    # P_WNM = 8000 K / scale_T2 * 0.5 cm-3 / scale_nH, scale_nH = X_H / m_H * unit_d (X_H = 0.76)
+    p_wnm = 8000.0 / par['scale_t2'] * 0.5 / (0.76 / 1.6605390e-24 * data['unit_d'])
+    pressure = np.where(core, np.maximum(rho * cs ** 2, p_wnm), np.maximum(rho * cs ** 2, p_wnm / 0.8))
+    spin = (x / r_0) ** 2 + (y / r_0) ** 2 + (z / r_0) ** 2 < (zeta * rap) ** 2
+    vel = [np.where(spin, -omega * z * np.sin(theta), 0.0), np.where(spin, omega * z * np.cos(theta), 0.0),
+           np.where(spin, omega * (x * np.sin(theta) - y * np.cos(theta)), 0.0)]
+    par['vfac'] = 0.0
+    if get('ff_vct') != 0:
+        rows = np.loadtxt(Path(nml).parent / f'run_{Path(nml).stem}' / 'init_turb.data', skiprows=1)
+        n = round(len(rows) ** (1 / 3))
+        field = rows[:, 3:6].reshape(n, n, n, 3)                      # [k, j, i]: x fastest in the file
+        ltb = par['boxlen'] / get('bl_fac')
+        g = ltb * ((np.arange(n) + 0.5) / n - 0.5)
+        gz, gy, gx = np.meshgrid(g, g, g, indexing='ij')
+        geli = (gx / r_0) ** 2 + (gy / r_0) ** 2 + (gz / (r_0 * rap)) ** 2
+        w = np.where(geli < zeta ** 2, d_c / (1 + geli), 0.0)[..., None]
+        mean = (w * field).sum(axis=(0, 1, 2)) / w.sum()
+        vrms = np.sqrt(np.sum((w * field ** 2).sum(axis=(0, 1, 2)) / w.sum() - mean ** 2))
+        par['vfac'] = get('ff_vct') * np.sqrt(32 * d_c / 3 / par['pi']) * r_0 / vrms
+        index = [np.floor((c / ltb + 0.5) * n).astype(int) % n for c in (x, y, z)]
+        turb = par['vfac'] * (field[index[2], index[1], index[0]] - mean)
+        vel = [v + turb[:, k] for k, v in enumerate(vel)]
+    return par, {'x': x, 'y': y, 'z': z, 'eli': eli, 'core': core, 'phi': phi, 'rho': rho, 'pressure': pressure,
+                 'vel': vel}

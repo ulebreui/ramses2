@@ -1,0 +1,40 @@
+! Porting test cloud-ic, second run: as cloud-ic.nml, with the rotation axis at theta_mag = 30 degrees in the
+! x-y plane and a turbulent velocity field (ff_vct = 0.3) read from init_turb.data (copied from
+! cloud-ic-turb.init_turb.data: 8^3 points, vx = sin(2 pi j/8) + 0.2, vy = cos(2 pi k/8), vz = sin(2 pi (i+k)/8),
+! with i, j, k the indices along x, y, z from 0). Not in RAMSES-PL: it checks the angle of the rotation axis
+! and the normalisation of the turbulence, fixed in the port.
+&RUN_PARAMS
+hydro=.true.
+nstepmax=1
+/
+&OUTPUT_PARAMS
+tend=1.0
+/
+&AMR_PARAMS
+levelmin=5
+levelmax=5
+ngridmax=10000
+/
+&UNITS_PARAMS
+units_density=3.835825949d-24
+units_time=1.97641187d15
+units_length=3.08568d18
+/
+&INIT_PARAMS
+mass_c=1.
+rap=1.
+cont=10.
+ff_sct=0.35
+ff_rt=0.1
+ff_act=0.
+ff_vct=0.3
+theta_mag=30.
+bl_fac=1.
+delta_rho=0.1
+/
+&HYDRO_PARAMS
+gamma=1.6666666666666667
+/
+&COOLING_PARAMS
+eos_T2=4.329004329004329
+/

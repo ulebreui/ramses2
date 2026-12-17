@@ -31,7 +31,8 @@ For each test, `run.py`
 2. builds RAMSES-2 with the flags of `test.cfg` in `_build/<hash>/bin`: a copy of `bin/Makefile` and `bin/deps.mk`
    with links to the source folders, `make -j <FLAGS> MPI=1 COMPILER=... EXEC=port`. The source tree is untouched;
    the log is `build.log`;
-3. runs each namelist of `RUNS:` in `run_<namelist>/` with `mpirun -np <NCPU>` (log `run.log`). 1D runs use at least
+3. runs each namelist of `RUNS:` in `run_<namelist>/` with `mpirun -np <NCPU>` (log `run.log`), then each namelist
+   of `FAILS:`, which must stop (checks of the input; `check.py` looks for the error message in its `run.log`). 1D runs use at least
    two processes: a serial 1D run prints the cells instead of writing outputs. The files of `INPUTS:` are linked in,
    found in the test folder, this folder, the RAMSES-2 root, its parent or the folders of `$PORT_INPUT_DIRS` (colon
    separated). A file `<namelist stem>.<name>` of the test folder is copied in as `<name>` (e.g. `ic_sink`);
@@ -49,7 +50,9 @@ Inputs: `vaytet_grey_opacities3D.bin` (IR opacity table) and `Hosokawa_track.dat
 |:-----|:--------|:------|:-------|
 | `self-test-cells` | runner and output reader: 1D state with an RT region, at t = 0 | 1D, RT, 1 group | runs |
 | `self-test-sinks` | runner and sink reader: the sink merger of `namelist/sink_merger.nml` | 3D, gravity | runs |
-| `cloud-ic` | collapsing cloud with an m = 2 perturbation | 3D, gravity | MISSING |
+| `cloud-ic` | collapsing cloud with an m = 2 perturbation (`INIT=CLOUD`); second run: tilted rotation axis, turbulence; input check (`cont`) | 3D | runs |
+| `cloud-ic-mhd` | `INIT=CLOUD` in an MHD build: no field; input check (`ff_act`) | 3D, MHD | runs |
+| `cloud-ic-units` | `INIT=CLOUD` input check: compile-time units | 3D, `UNITS=COEUR` | runs |
 | `ir-opacities` | grey IR opacities from the Vaytet et al. (2013) table | 1D, RT, 1 group | MISSING |
 | `ir-trapping` | IR trapping with the optical depth of the neighbours | 1D, RT, 1 group | MISSING |
 | `iso-jeans` | Jeans refinement with an isothermal sound speed | 1D, gravity | MISSING |
@@ -84,7 +87,7 @@ namelists and the checks of RAMSES-PL; they are adapted to RAMSES-2 with the fea
 |:-----|:--------|
 | `run.py` | namelist check, build, run and check driver |
 | `common.py` | output reading (`utils/py/ramses_io.py`), namelist values, checks (`Report`), figures, Python copies of the opacity table lookup, Hosokawa tracks, blackbody band fractions and cloud parameters |
-| `<test>/test.cfg` | `FLAGS:` (RAMSES-2 make flags), `RUNS:`, `INPUTS:`, `NCPU:`, optional `MAKEFILE:` |
+| `<test>/test.cfg` | `FLAGS:` (RAMSES-2 make flags), `RUNS:`, `INPUTS:`, `NCPU:`, optional `FAILS:` (namelists that must stop) and `MAKEFILE:` |
 | `<test>/*.nml`, `<test>/*.ic_sink` | namelists and sink initial conditions |
 | `<test>/check.py` | checks and figure |
 | `<test>/reference.npz`, `<test>/reference.png` | results of RAMSES-PL `dev` |

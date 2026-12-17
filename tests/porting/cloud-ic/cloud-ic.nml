@@ -1,35 +1,27 @@
-! Porting test cloud-ic: initial conditions condinit_kind='cloud' (hydro/condinit_cloud.f90): a 1 Msun
-! core rho_c / (1 + r^2/r_0^2) out to r = 3 r_0 (cont = 10), rotating (ff_rt = 0.1), with an m = 2 density
-! perturbation of amplitude delta_rho = 0.1, in a uniform medium. The mesh is built at t = 0 and written.
-! No boxlen: condinit_cloud sets it (0.027140 pc). A boxlen given here must equal that value to the
-! last digit, or the run stops with 'dxmin too large'.
+! Porting test cloud-ic: INIT=CLOUD (hydro/condinit.f90), a 1 Msun core rho_c / (1 + r^2/r_0^2) out to
+! r = 3 r_0 (cont = 10), rotating (ff_rt = 0.1), with an m = 2 density perturbation of amplitude
+! delta_rho = 0.1, in a uniform medium. The mesh is built at t = 0 and written (output_00001). The box size
+! is set from the cloud parameters (read_params).
+! The namelist of RAMSES-PL dev in RAMSES-2 names: the cloud parameters are in &INIT_PARAMS (thet_mag is
+! theta_mag), T_eos / mu_gas = 10 K / 2.31 is eos_T2, and INIT=CLOUD at compilation replaces condinit_kind.
 &RUN_PARAMS
 hydro=.true.
-nstepmax=0
+nstepmax=1
 /
-
+&OUTPUT_PARAMS
+tend=1.0
+/
 &AMR_PARAMS
-levelmin=5                        ! 32^3
+levelmin=5
 levelmax=5
 ngridmax=10000
 /
-
-&OUTPUT_PARAMS
-noutput=1
-tout=0.
-/
-
 &UNITS_PARAMS
-units_density=3.835825949d-24     ! mu m_H, mu = 2.31
-units_time=1.97641187d15          ! 1 / sqrt(G units_density)
-units_length=3.08568d18           ! pc
+units_density=3.835825949d-24
+units_time=1.97641187d15
+units_length=3.08568d18
 /
-
 &INIT_PARAMS
-condinit_kind='cloud'
-/
-
-&CLOUD_PARAMS
 mass_c=1.
 rap=1.
 cont=10.
@@ -37,18 +29,13 @@ ff_sct=0.35
 ff_rt=0.1
 ff_act=0.
 ff_vct=0.
-thet_mag=0.
+theta_mag=0.
 bl_fac=1.
 delta_rho=0.1
 /
-
 &HYDRO_PARAMS
 gamma=1.6666666666666667
 /
-
 &COOLING_PARAMS
-barotropic_eos=.true.
-barotropic_eos_form='isothermal'
-T_eos=10.                         ! T2_eos = T_eos / mu_gas: sound speed of the core
-mu_gas=2.31
+eos_T2=4.329004329004329
 /

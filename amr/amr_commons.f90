@@ -284,6 +284,15 @@ module amr_commons
      real(kind=8)::theta_mag=0.0d0         ! Angle (deg) between rotation axis and B
      real(kind=8)::Mach=0.0d0              ! Turbulent Mach number (reads init_turb.data)
 
+     ! Collapsing cloud of RAMSES-PL (INIT=CLOUD); mass_c, delta_rho and theta_mag above are shared
+     real(kind=8)::cont=10.0d0             ! Density contrast between the centre and the edge of the core
+     real(kind=8)::rap=1.0d0               ! Axis ratio of the core (z over x and y)
+     real(kind=8)::ff_sct=1.0d0            ! Free-fall time over sound-crossing time
+     real(kind=8)::ff_rt=0.0d0             ! Free-fall time over rotation time
+     real(kind=8)::ff_act=0.0d0            ! Free-fall time over Alfven-crossing time (field not ported: 0)
+     real(kind=8)::ff_vct=0.0d0            ! Free-fall time over turbulent-crossing time (reads init_turb.data)
+     real(kind=8)::bl_fac=1.0d0            ! Box size in units of the computed one
+
 
      ! Initial conditions hydro variables
      real(kind=8),dimension(1:MAXREGION)::d_region=0.
