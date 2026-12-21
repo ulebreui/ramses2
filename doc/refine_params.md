@@ -36,6 +36,9 @@ The block named `&REFINE_PARAMS` contains the parameters related to grid refinem
 | `floor_xHI`      | `real` | 1e-10 | Discontinuity-based strategy: HI fraction floor below which gradients are ignored |
 | `floor_xHII`     | `real` | 1e-10 | Discontinuity-based strategy: HII fraction floor below which gradients are ignored |
 | `jeans_refine`      | `real array` | -1.0   | Jeans refinement strategy: each level is refined if the cell size exceeds the local Jeans length divided by jeans_refine(ilevel). |
+| `jeans_adiabatic`   | `logical` | `.false.` | Jeans length with the adiabatic sound speed, c² = γ P/ρ, instead of P/ρ. CPU builds only. |
+| `iso_jeans`         | `logical` | `.false.` | Jeans criterion of RAMSES-PL: c² = γ P/ρ, isothermal at `Tp_jeans` below 1e-5 g/cm³, with a transition from 1e-8 g/cm³. See [Jeans refinement of RAMSES-PL](./iso_jeans.md). CPU builds only. |
+| `Tp_jeans`          | `real` | 10.0 | Temperature [K] of the isothermal sound speed of `iso_jeans`, with the mean molecular weight `mu_mol`. |
 | `m_refine`          | `real array` | -1.0   | Quasi-Lagrangian strategy: each level is refined if the baryons mass in a cell exceeds `m_refine(ilevel)*mass_sph`, or if the number of dark matter particles exceeds `m_refine(ilevel)`, whatever the mass is. |
 | `mass_sph`          | `real` | 0.0   | Quasi-Lagrangian strategy: `mass_sph` is used to set a typical baryonic mass scale. For cosmo runs, its value is set automatically to the initial mass resolution. |
 | `mass_cut_refine`   | `real` | -1.0   | Quasi-Lagrangian strategy: mass threshold in code units for particle-based refinement. Particles more massive than this value are ignored. |

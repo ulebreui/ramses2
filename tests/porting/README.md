@@ -62,7 +62,7 @@ tracks) goes in `$PORT_INPUT_DIRS`.
 | `ir-trapping-3d` | IR trapping with the optical depth of the 6 neighbours, on two processes | 3D, RT, 1 group, `NENER=1` | runs |
 | `ir-trapping-checks` | input check: IR trapping without non-thermal energy | 1D, RT, 1 group | runs |
 | `ir-trapping-cr` | input check: IR trapping with cosmic rays | 1D, MHD, CR, RT | runs |
-| `iso-jeans` | Jeans refinement with an isothermal sound speed | 1D, gravity | MISSING |
+| `iso-jeans` | Jeans refinement of RAMSES-PL (`iso_jeans`, fixed transition), `jeans_adiabatic`, default P/ρ | 1D, gravity | runs |
 | `sync-subcycle` | synchronised RT subcycling | 1D, RT, 1 group | MISSING |
 | `adaptive-c` | adaptive reduced speed of light | 1D, RT, 1 group | MISSING |
 | `sink-formation` | sink formation criteria | 3D, gravity | MISSING |

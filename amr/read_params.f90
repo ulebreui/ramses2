@@ -334,8 +334,9 @@ subroutine m_read_params(pst)
   real(kind=8),dimension(1:NVAR-5-NENER)::err_grad_var=-1.0
 #endif
   real(kind=8),dimension(1:MAXLEVEL)::jeans_refine=-1.0
-  logical::iso_jeans=.false.     ! Cap the temperature used in the Jeans length at Tp_jeans
-  real(kind=8)::Tp_jeans=100.0d0 ! Maximum temperature [K] for the Jeans length if iso_jeans
+  logical::iso_jeans=.false.     ! Jeans length of RAMSES-PL: gamma P/rho, isothermal (Tp_jeans) at low density
+  real(kind=8)::Tp_jeans=10.0d0  ! Temperature [K] of the isothermal sound speed if iso_jeans
+  logical::jeans_adiabatic=.false. ! Jeans length with the adiabatic sound speed, gamma P/rho
 
   ! Refinement parameters for rt
 #ifdef DO_RT
@@ -727,7 +728,7 @@ subroutine m_read_params(pst)
        & ,niter_riemann,scheme,switch_llf_dmin,switch_llf_pmin,smagorinsky_lilly_constant,uct_chunk_octs
   ! Grid refinement parameters
   namelist/refine_params/x_refine,y_refine,z_refine,r_refine &
-       & ,a_refine,b_refine,exp_refine,jeans_refine,iso_jeans,Tp_jeans,mass_cut_refine &
+       & ,a_refine,b_refine,exp_refine,jeans_refine,iso_jeans,Tp_jeans,jeans_adiabatic,mass_cut_refine &
 #ifdef MHD
        & ,err_grad_b2,err_grad_A,err_grad_B,err_grad_C &
        & ,floor_b2,floor_A,floor_B,floor_C &
@@ -1772,6 +1773,13 @@ subroutine m_read_params(pst)
      endif
   end do
 
+#if defined(_CUDA) || defined(_METAL)
+  ! The Jeans criterion of the GPU and Metal kernels is P/rho
+  if(iso_jeans.or.jeans_adiabatic)then
+     write(*,*)'Error: iso_jeans and jeans_adiabatic need a CPU build'
+     nml_ok=.false.
+  endif
+#endif
    if(c_acc<=0.0d0.or.c_acc>1.0d0)then
       write(*,*)'Error: c_acc must be in ]0,1]'
       nml_ok=.false.
@@ -2051,6 +2059,7 @@ subroutine m_read_params(pst)
   s%r%jeans_refine=jeans_refine
   s%r%iso_jeans=iso_jeans
   s%r%Tp_jeans=Tp_jeans
+  s%r%jeans_adiabatic=jeans_adiabatic
   s%r%var_cut_refine=var_cut_refine
   s%r%mass_cut_refine=mass_cut_refine
   s%r%ivar_refine=ivar_refine

@@ -39,6 +39,8 @@ We describe the meaning and default values of the namelist variables in each of 
 
 [IR trapping](./ir_trapping.md): IR photons trapped in optically thick cells, with the optical depth of the neighbours.
 
+[Jeans refinement of RAMSES-PL](./iso_jeans.md): Jeans criterion with the adiabatic sound speed, isothermal at low density (`iso_jeans`).
+
 [Cosmic ray parameters](./cr_params.md): Parameters controlling the cosmic ray two-moment (M1) solver.
 
 [Cosmic ray groups parameters](./cr_groups.md): Parameters controlling the per-group properties for cosmic ray multigroup transport.

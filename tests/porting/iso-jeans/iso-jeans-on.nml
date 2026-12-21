@@ -1,4 +1,4 @@
-! Porting test iso-jeans, run on: Jeans refinement (n_jeans = 4) of five uniform slabs, iso_jeans=.true..
+! Porting test iso-jeans, run on: Jeans refinement (n_jeans = 4) of five uniform slabs, iso_jeans=.true. (with gamma P/rho).
 !   x in [0.0,0.2]: rho = 1e-12 g/cm3, T = 1000 K: below rho_iso: warm gas refined as Tp_jeans gas
 !   x in [0.2,0.4]: rho = 1e-12 g/cm3, T = 1 K: below rho_iso, colder than Tp_jeans: own sound speed
 !   x in [0.4,0.6]: rho = 1e-07 g/cm3, T = 100000 K: between rho_iso and rho_star: interpolated
@@ -8,9 +8,9 @@
 &RUN_PARAMS
 hydro=.true.
 poisson=.true.
-static=.true.
+static_gas=.true.
 nstepmax=0
-nsubcycle=12*1                    ! no subcycling: the one coarse step RAMSES takes before stopping stays cheap
+nsubcycle=12*1                    ! no subcycling
 /
 
 &AMR_PARAMS
@@ -27,8 +27,7 @@ Tp_jeans=10.
 /
 
 &OUTPUT_PARAMS
-noutput=1
-tout=0.
+tend=1.0                          ! not reached (nstepmax=0): output_00001 holds the mesh at t = 0
 /
 
 &UNITS_PARAMS
@@ -51,6 +50,5 @@ gamma=1.6666666666666667
 /
 
 &COOLING_PARAMS
-cooling=.false.
-mu_gas=2.37
+mu_mol=2.37                       ! RAMSES-PL: mu_gas
 /

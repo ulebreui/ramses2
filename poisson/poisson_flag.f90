@@ -15,7 +15,7 @@ subroutine poisson_flag(s,ilevel)
   ! some user-defined physical criteria at the level ilevel.
   ! -------------------------------------------------------------------
   real(kind=8)::dx_loc,vol_loc,d_scale,factG,twopi
-  real(kind=8)::scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2,tempe_max
+  real(kind=8)::scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2,gamma_jeans,ciso2
   logical::ok
   integer::igrid,ind
 #ifdef HYDRO
@@ -37,12 +37,17 @@ subroutine poisson_flag(s,ilevel)
   vol_loc=dx_loc**3
   d_scale=r%mass_sph/vol_loc
 
-  ! Maximum P/rho (code units) used in the Jeans length if iso_jeans is set:
-  ! Tp_jeans is in Kelvin, and P/rho*scale_T2 = T/mu
-  tempe_max=huge(1d0)
+  ! Sound speed of the Jeans length: c^2 = gamma_jeans P/rho, with gamma_jeans
+  ! = gamma with jeans_adiabatic or iso_jeans (RAMSES-PL), 1 otherwise. With
+  ! iso_jeans, the isothermal c_iso^2 = gamma kB Tp_jeans/(mu_mol mH) in code
+  ! units (P/rho*scale_T2 = T/mu), and scale_d for the densities in g/cm3
+  gamma_jeans=1d0
+  if(r%jeans_adiabatic.or.r%iso_jeans)gamma_jeans=r%gamma
+  ciso2=0d0
+  scale_d=1d0
   if(r%iso_jeans)then
      call units(r,g,scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
-     tempe_max=r%Tp_jeans/r%mu_mol/scale_T2
+     ciso2=r%gamma*r%Tp_jeans/r%mu_mol/scale_T2
   endif
 
   ! Loop over active grids
@@ -81,7 +86,7 @@ subroutine poisson_flag(s,ilevel)
               bb(ivar)=m%bold(ind,ivar,igrid)
            end do
 #endif
-           call jeans_length_refine(r,uu,bb,factG,dx_loc,r%jeans_refine(ilevel),tempe_max,ok)
+           call jeans_length_refine(r,uu,bb,factG,dx_loc,r%jeans_refine(ilevel),gamma_jeans,ciso2,scale_d,ok)
 #endif
         endif
 
@@ -101,7 +106,7 @@ end subroutine poisson_flag
 !#####################################################################
 !#####################################################################
 !#####################################################################
-subroutine jeans_length_refine(r,uu,bb,factG,size_cell,n_jeans,tempe_max,ok)
+subroutine jeans_length_refine(r,uu,bb,factG,size_cell,n_jeans,gamma_jeans,ciso2,scale_d,ok)
   use amr_parameters, only: ndim
   use amr_commons, only: run_t
   use hydro_parameters, only: nvar, nener
@@ -110,11 +115,14 @@ subroutine jeans_length_refine(r,uu,bb,factG,size_cell,n_jeans,tempe_max,ok)
   real(kind=8)::uu(1:nvar)
   real(kind=8)::bb(1:6)
   real(kind=8)::n_jeans,factG,size_cell
-  real(kind=8)::tempe_max ! Max P/rho in code units (huge if iso_jeans is off)
+  real(kind=8)::gamma_jeans ! c^2 = gamma_jeans P/rho
+  real(kind=8)::ciso2       ! Isothermal c^2 of iso_jeans, code units
+  real(kind=8)::scale_d     ! Density unit [g/cm3] (with iso_jeans)
   logical ::ok
   !
+  real(kind=8),parameter::rho_iso=1d-8, rho_star=1d-5 ! iso_jeans densities [g/cm3]
   real(kind=8)::lamb_jeans,twopi
-  real(kind=8)::dens,tempe,etherm
+  real(kind=8)::dens,tempe,etherm,rho_cgs,cap,w
 #if NENER>0
   integer::irad
 #endif
@@ -137,12 +145,24 @@ subroutine jeans_length_refine(r,uu,bb,factG,size_cell,n_jeans,tempe_max,ok)
   etherm=etherm-0.125d0*(bb(3)+bb(6))**2
 #endif
 
-  ! compute the temperature
-  tempe =  etherm / dens * (r%gamma - 1d0)
+  ! compute the squared sound speed
+  tempe =  gamma_jeans * etherm / dens * (r%gamma - 1d0)
   ! prevent numerical crash due to negative temperature
   tempe = max( tempe , r%smallc**2 )
-  ! iso_jeans: compute the Jeans length at a temperature of at most Tp_jeans
-  tempe = min( tempe , tempe_max )
+  ! iso_jeans: below rho_iso, at most the isothermal c_iso^2; between rho_iso
+  ! and rho_star, log c^2 goes linearly in log rho from that value to c^2
+  if(r%iso_jeans)then
+     rho_cgs = dens*scale_d
+     if(rho_cgs < rho_star)then
+        cap = min( tempe , ciso2 )
+        if(rho_cgs <= rho_iso)then
+           tempe = cap
+        else
+           w = log(rho_star/rho_cgs)/log(rho_star/rho_iso)
+           tempe = tempe*(cap/tempe)**w
+        endif
+     endif
+  endif
 
   ! compute the Jeans length
   lamb_jeans = sqrt( tempe * twopi / 2d0 / dens / factG )
