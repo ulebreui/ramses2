@@ -52,6 +52,8 @@ subroutine m_read_rt_params(pst)
   real(kind=8)::rt_pressBoost=1d0          ! Boost on RT pressure                            !
   integer::iPEH_group=-1               ! Radiation group used for photo-electric heating !
   logical::rt_use_vaytet_opacities=.false. ! IR opacities from the Vaytet et al. 2013 table !
+  logical::rt_isIRtrap=.false.         ! Trapped IR photons in a non-thermal energy      !
+  logical::rt_min_tau_nbor_IRtrap=.false. ! Trapping with the min. tau of the face nbors !
   character(LEN=flen)::rt_opacity_file='vaytet_grey_opacities3D.bin' ! IR opacity table     !
   !logical::rt_isDiffuseUVsrc=.false.  ! UV emission from low-density cells              !
   !real(kind=8)::rt_UVsrc_nHmax=-1d0       ! Density threshold for UV emission               !
@@ -109,7 +111,8 @@ subroutine m_read_rt_params(pst)
   !--------------------------------------------------
   namelist/rt_params/rt_advect, rt_otsa, rt_c_fraction, rt_nsubcycle     &
        & ,rt_smooth, rt_isIR, is_kIR_T, rt_T_rad, rt_isoPress            &
-       & ,rt_pressBoost, iPEH_group, rt_use_vaytet_opacities, rt_opacity_file
+       & ,rt_pressBoost, iPEH_group, rt_use_vaytet_opacities, rt_opacity_file &
+       & ,rt_isIRtrap, rt_min_tau_nbor_IRtrap
   namelist/rt_sources/rt_star, rt_sink, rt_esc_frac                      &
        & ,rt_emission_stats ,rt_nsource, rt_source_type                  &
        & ,rt_src_x_center, rt_src_y_center, rt_src_z_center              &
@@ -264,6 +267,24 @@ subroutine m_read_rt_params(pst)
         call mdl_abort(s%mdl)
      endif
   endif
+  if(rt_isIRtrap)then
+#if defined(_CUDA) || defined(_METAL) || defined(DO_RTZ)
+     write(*,*)'Error: rt_isIRtrap needs a CPU build without DO_RTZ'
+     call mdl_abort(s%mdl)
+#endif
+     if(.not.(s%r%neq_chem.and.rt_isIR).or.nener<1)then
+        write(*,*)'Error: rt_isIRtrap=.true. needs neq_chem, rt_isIR and NENER>=1'
+        call mdl_abort(s%mdl)
+     endif
+     if(s%r%cr)then
+        write(*,*)'Error: rt_isIRtrap is not supported with cosmic rays (cr), which use the same non-thermal energy'
+        call mdl_abort(s%mdl)
+     endif
+  endif
+  if(rt_min_tau_nbor_IRtrap.and..not.rt_isIRtrap)then
+     write(*,*)'Error: rt_min_tau_nbor_IRtrap=.true. needs rt_isIRtrap=.true.'
+     call mdl_abort(s%mdl)
+  endif
 
 #ifdef _CUDA
   !--------------------------------------------------
@@ -307,6 +328,22 @@ subroutine m_read_rt_params(pst)
   end do
   if(.not. rt_vsla) write(*,213) rt_c_fraction(s%r%levelmin)
 
+  !--------------------------------------------------
+  ! IR trapping (Rosdahl & Teyssier 2015): the trapped IR energy is the
+  ! first non-thermal energy, with the pressure closure of their eq. 43
+  !--------------------------------------------------
+  if(rt_isIRtrap)then
+     if(rt_vsla)then
+        write(*,*)'Error: rt_isIRtrap needs the same rt_c_fraction on all levels'
+        call mdl_abort(s%mdl)
+     endif
+     s%r%iIRtrapVar=s%r%inener
+     s%r%gamma_rad(1)=rt_c_fraction(s%r%levelmin)/3d0+1d0
+     write(*,'(" IR trapping: trapped IR energy in non-thermal energy 1, gamma_rad(1) = 1 + rt_c_fraction/3 = ",1pe22.15)') &
+          & s%r%gamma_rad(1)
+     if(rt_min_tau_nbor_IRtrap)write(*,*)'IR trapping: optical depth from the minimum of the cell and its face neighbours'
+  endif
+
 #if NRTGRP>0
 #ifdef DO_RTZ
   ! in the case of RTZ, perform initialization after reading in group
@@ -339,6 +376,8 @@ subroutine m_read_rt_params(pst)
   s%r%iPEH_group=iPEH_group
   s%r%rt_use_vaytet_opacities=rt_use_vaytet_opacities
   s%r%rt_opacity_file=rt_opacity_file
+  s%r%rt_isIRtrap=rt_isIRtrap
+  s%r%rt_min_tau_nbor_IRtrap=rt_min_tau_nbor_IRtrap
 
   s%r%rt_star=rt_star
   s%r%rt_sink=rt_sink

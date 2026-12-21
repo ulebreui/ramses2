@@ -598,6 +598,9 @@ module amr_commons
      logical::is_mu_H2=.false.             ! mu tends to 2.33 (H2) below Tmu_dissoc          !
      real(kind=8)::Tmu_dissoc=1d3              ! Dissociation temperature [K]                    !
      logical::rt_use_vaytet_opacities=.false. ! IR opacities from the Vaytet et al. 2013 table   !
+     logical::rt_isIRtrap=.false.          ! Trapped IR photons in a non-thermal energy       !
+     logical::rt_min_tau_nbor_IRtrap=.false. ! Trapping with the min. tau of the face nbors   !
+     integer::iIRtrapVar=0                 ! Index of the trapped IR energy in uold           !
      character(LEN=flen)::rt_opacity_file='vaytet_grey_opacities3D.bin' ! IR opacity table file  !
      integer::iPEH_group=-1                ! Radiation group used for photo-electric heating !
      logical::cosmic_rays=.false.          ! Include cosmic ray ionisation                   !

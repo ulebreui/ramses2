@@ -3,10 +3,12 @@
 ! rt_isIRtrap and rt_min_tau_nbor_IRtrap, each cell traps exp(-1/tau) of its IR photons, with tau the
 ! smallest optical depth (Rosseland mean of the Vaytet et al. table) of the cell and its two neighbours.
 ! Slab A: tau = 2.50, slab B: tau = 0.80, background: tau = 6.7e-04.
+! RAMSES-2: neq chemistry without metal cooling, with is_mu_H2 and eos_T2=0 (the thermochemistry of RAMSES-PL);
+! mu_mol plays the part of mu_gas; the trapped IR energy is the non-thermal energy 1 (NENER=1).
 &RUN_PARAMS
 hydro=.true.
 rt=.true.
-static=.true.
+static_gas=.true.
 nstepmax=100000
 ncontrol=1000
 /
@@ -25,10 +27,15 @@ x_center=0.5,0.375,0.625
 length_x=10.,0.25,0.25          ! background, slab A (cells 17-32), slab B (cells 33-48)
 d_region=1.000000d-05,3.742894d-02,1.197726d-02
 p_region=2.936111d-14,1.098955d-10,3.516656d-11   ! same T/mu = 130 K everywhere
+rt_nregion=1
+rt_region_type(1)='square'
+rt_reg_x_center=0.5
+rt_reg_length_x=10.
+rt_reg_group=1
+rt_n_region=3.8249440623d+11     ! a T^4 / (rt_c_fraction group_egy): equilibrium with the gas
 /
 
 &OUTPUT_PARAMS
-noutput=2
 tout=5.,10.                     ! in cell crossing times at the reduced light speed
 /
 
@@ -43,16 +50,19 @@ units_length=6.400000d+14             ! 64 cells of 1e13 cm
 /
 
 &COOLING_PARAMS
-cooling=.true.
+cooling=.true.                  ! with rt: non-equilibrium chemistry (neq_chem)
 z_ave=1.
-mu_gas=2.33
+X_H=1d0
+Y_He=0d0
+isHe=.false.
+mu_mol=2.33                     ! the opacities are looked up at T/mu * mu_mol
+is_mu_H2=.true.
+neq_metal_cooling=.false.
+eos_T2=0.
 /
 
 &RT_PARAMS
-X=1d0
-Y=0d0
-rt_flux_scheme='glf'
-rt_courant_factor=0.8
+rt_advect=.true.
 rt_c_fraction=1.0d-03
 rt_smooth=.true.
 rt_otsa=.true.
@@ -62,21 +72,15 @@ rt_isIRtrap=.true.
 rt_min_tau_nbor_IRtrap=.true.
 is_kIR_T=.true.
 rt_use_vaytet_opacities=.true.
-rt_nregion=1
-rt_region_type(1)='square'
-rt_reg_x_center=0.5
-rt_reg_length_x=10.
-rt_reg_group=1
-rt_n_region=3.8249440623d+11     ! a T^4 / (rt_c_fraction group_egy): equilibrium with the gas
 /
 
 &RT_GROUPS
-groupL0=0.01
-groupL1=0.0
+group_L0=0.01
+group_L1=0.0
 kappaAbs=0.001
 kappaSc=0.001
 group_csn(1,:)=0.
 group_cse(1,:)=0.
 group_egy=0.1
-spec2group=1,1,1
+spec2group=1
 /

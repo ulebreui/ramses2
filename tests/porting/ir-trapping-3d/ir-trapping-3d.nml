@@ -1,0 +1,90 @@
+! Porting test ir-trapping-3d: a thick ball (tau = 2.5, slab A of ir-trapping) of radius 4 cells in a thin background,
+! at T = 20 K in equilibrium with a uniform IR field; rt_isIRtrap with rt_min_tau_nbor_IRtrap: the optical depth
+! is the smallest of the cell and its 6 face neighbours. Units: velocity as in ir-trapping.
+&RUN_PARAMS
+hydro=.true.
+rt=.true.
+static_gas=.true.
+nstepmax=100000
+ncontrol=1000
+/
+
+&AMR_PARAMS
+levelmin=4                      ! 16^3 cells, periodic
+levelmax=4
+ngridmax=4000
+boxlen=1.0
+/
+
+&INIT_PARAMS
+nregion=2
+region_type(1:2)='square','square'
+x_center=0.5,0.5
+y_center=0.5,0.5
+z_center=0.5,0.5
+length_x=10.,0.5                ! background, and a ball of radius 4 cells (exp_region=2)
+length_y=10.,0.5
+length_z=10.,0.5
+d_region=1.000000d-05,2.317998d+00
+p_region=1.938765d-15,4.494053d-10   ! same T/mu = 8.584 K everywhere
+rt_nregion=1
+rt_region_type(1)='square'
+rt_reg_x_center=0.5
+rt_reg_y_center=0.5
+rt_reg_z_center=0.5
+rt_reg_length_x=10.
+rt_reg_length_y=10.
+rt_reg_length_z=10.
+rt_reg_group=1
+rt_n_region=7.5554450614d+06     ! a T^4 / (rt_c_fraction group_egy): equilibrium with the gas
+/
+
+&OUTPUT_PARAMS
+tout=4.,8.                      ! 1 and 2 cell crossing times at the reduced light speed
+/
+
+&HYDRO_PARAMS
+gamma=1.6666666666666667
+/
+
+&UNITS_PARAMS
+units_density=1d-12
+units_time=8.339103d+04                 ! dx / c_red / 4
+units_length=1.600000d+14             ! 16 cells of 1e13 cm
+/
+
+&COOLING_PARAMS
+cooling=.true.                  ! with rt: non-equilibrium chemistry (neq_chem)
+z_ave=1.
+X_H=1d0
+Y_He=0d0
+isHe=.false.
+mu_mol=2.33                     ! the opacities are looked up at T/mu * mu_mol
+is_mu_H2=.true.
+neq_metal_cooling=.false.
+eos_T2=0.
+/
+
+&RT_PARAMS
+rt_advect=.true.
+rt_c_fraction=1.0d-03
+rt_smooth=.true.
+rt_otsa=.true.
+rt_pressBoost=1d0
+rt_isIR=.true.
+rt_isIRtrap=.true.
+rt_min_tau_nbor_IRtrap=.true.
+is_kIR_T=.true.
+rt_use_vaytet_opacities=.true.
+/
+
+&RT_GROUPS
+group_L0=0.01
+group_L1=0.0
+kappaAbs=0.001
+kappaSc=0.001
+group_csn(1,:)=0.
+group_cse(1,:)=0.
+group_egy=0.1
+spec2group=1
+/

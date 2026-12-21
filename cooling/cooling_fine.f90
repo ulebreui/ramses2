@@ -24,6 +24,9 @@ recursive subroutine r_cooling_fine(pst,ilevel,input_size)
   integer::ilevel
 
   integer::rID
+#if defined(DO_RT) && !defined(_CUDA) && !defined(_METAL)
+  real(kind=8),dimension(:,:),allocatable::colmin
+#endif
 
   if(pst%nLower>0)then
      rID = mdl_send_request(pst%s%mdl,MDL_COOLING_FINE,pst%iUpper+1,input_size,0,ilevel)
@@ -44,7 +47,18 @@ recursive subroutine r_cooling_fine(pst,ilevel,input_size)
 #elif defined(_METAL)
      call metal_cooling(pst%s, ilevel)
 #else
+#ifdef DO_RT
+     if(pst%s%r%rt_isIRtrap.and.pst%s%r%rt_min_tau_nbor_IRtrap)then
+        ! IR trapping: smallest column density of the face neighbours, before the update
+        call ir_trap_nbor_column(pst%s,ilevel,colmin)
+        call cooling_fine(pst%s%r,pst%s%g,pst%s%m,pst%s%cool,pst%s%tables,ilevel,colmin)
+        deallocate(colmin)
+     else
+        call cooling_fine(pst%s%r,pst%s%g,pst%s%m,pst%s%cool,pst%s%tables,ilevel)
+     endif
+#else
      call cooling_fine(pst%s%r,pst%s%g,pst%s%m,pst%s%cool,pst%s%tables,ilevel)
+#endif
 #endif
 
      ! Compute new cooling table for cosmo runs
@@ -69,7 +83,7 @@ end subroutine r_cooling_fine
 !###########################################################
 !###########################################################
 !###########################################################
-subroutine cooling_fine(r,g,m,c,tables,ilevel)
+subroutine cooling_fine(r,g,m,c,tables,ilevel,colmin)
   use constants
   use amr_parameters, only: ndim, nvector, twotondim
   use hydro_parameters, only: nener, nion
@@ -83,6 +97,9 @@ subroutine cooling_fine(r,g,m,c,tables,ilevel)
 #else
   use neq_cooling_module, only: neq_solve_cooling
 #endif
+#ifdef DO_RT
+  use ir_opacity_module, only: ir_rosseland_opacity
+#endif
   implicit none
   type(run_t)::r
   type(global_t)::g
@@ -90,6 +107,8 @@ subroutine cooling_fine(r,g,m,c,tables,ilevel)
   type(cooling_t)::c
   type(neq_cooling_t)::tables
   integer::ilevel
+  ! IR trapping: smallest rho Z (1-xHII) [kappa_R] of the face neighbours (ir_trap_nbor_column)
+  real(kind=8),dimension(1:twotondim,m%head(ilevel):m%tail(ilevel)),intent(in),optional::colmin
   !-------------------------------------------------------------------
   ! Compute cooling for leaf cells at level ilevel
   !-------------------------------------------------------------------
@@ -115,6 +134,8 @@ subroutine cooling_fine(r,g,m,c,tables,ilevel)
   real(kind=8),dimension(ndim, nrtgrp, 1:nvector):: Fp, dFpdt=0
   real(kind=8),dimension(ndim, 1:nvector):: p_gas
   real(kind=8)::scale_Np,scale_Fp,Npnew
+  real(kind=8),dimension(1:nvector)::Ntrap
+  real(kind=8)::Np2Ep,unit_tau,NIRtot,kIR,tau,f_trap,EIR_trapped,TgasK
 #endif
 #ifdef DO_RTZ
   real(kind=8), dimension(n_elements, 1:nvector):: nElement
@@ -130,6 +151,13 @@ subroutine cooling_fine(r,g,m,c,tables,ilevel)
   call units(r,g,scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
 #ifdef DO_RT
   call rt_units(r,g,scale_Np,scale_Fp)
+  Np2Ep=1d0 ; unit_tau=0d0
+  if(r%rt_isIRtrap)then
+     ! Photon number density to energy density of the IR group, both in code units
+     Np2Ep = scale_Np*r%group_egy(1)*eV2erg*r%rt_pressBoost/scale_d/scale_v**2
+     ! Optical depth = rho Z (1-xHII) kappa_R unit_tau, rho in code units
+     unit_tau = 1.5d0*r%boxlen*0.5d0**ilevel*scale_l*scale_d
+  endif
 #endif
   ! Density for isothermal/polytropic EOS in H/cc
   nH_eos = r%eos_nH
@@ -286,6 +314,13 @@ subroutine cooling_fine(r,g,m,c,tables,ilevel)
               Fp(1:ndim, ig, i) = scale_Fp * m%rtuold(ind,iNp+1:iNp+ndim,ind_leaf(i))
            enddo
         end do
+        ! IR trapping: the trapped photons take part in the thermochemistry
+        if(r%rt_isIRtrap)then
+           do i=1,nleaf
+              Ntrap(i) = scale_Np * m%uold(ind,r%iIRtrapVar,ind_leaf(i)) / Np2Ep
+              Np(1,i) = Np(1,i) + Ntrap(i)
+           end do
+        endif
 #endif
 
         ! Compute gas momentum for radiation force
@@ -353,6 +388,7 @@ subroutine cooling_fine(r,g,m,c,tables,ilevel)
               iNp=1+(ig-1)*(ndim+1)
               do i=1,nleaf ! Calc addition per sec to Np, Fp for current dt
                  Npnew = scale_Np * m%rtunew(ind,iNp,ind_leaf(i))
+                 if(r%rt_isIRtrap.and.ig==1) Npnew = Npnew + Ntrap(i)
                  Fpnew = scale_Fp * m%rtunew(ind,iNp+1:iNp+ndim,ind_leaf(i))
                  dNpdt(ig,i) = dNpdt(ig,i) + (Npnew - Np(ig,i)) / dtcool
                  dFpdt(:,ig,i) = dFpdt(:,ig,i) + (Fpnew - Fp(:,ig,i)) / dtcool
@@ -520,6 +556,42 @@ subroutine cooling_fine(r,g,m,c,tables,ilevel)
               m%rtuold(ind,iNp+1:iNp+ndim,ind_leaf(i)) = Fp(1:ndim,ig,i)/scale_Fp
            enddo
         end do
+
+#ifndef DO_RTZ
+        ! IR trapping (Rosdahl & Teyssier 2015): split the IR photons into
+        ! streaming photons and trapped energy, with f_trap = exp(-1/tau)
+        if(r%rt_isIRtrap)then
+           do i=1,nleaf
+              NIRtot = max(m%rtuold(ind,1,ind_leaf(i)),smallNp)
+              if(r%rt_use_vaytet_opacities)then
+                 ! Rosseland mean at the gas density and temperature (T/mu x mu_mol)
+                 TgasK = max((m%uold(ind,5,ind_leaf(i))-ekk(i)-err(i)-emag(i)) &
+                      &  *(r%gamma-1.0d0)*scale_T2/nH(i),T2_min_fix)*r%mu_mol
+                 kIR = ir_rosseland_opacity(nH(i)*scale_d,TgasK)
+              else
+                 kIR = ir_trap_kappa(r,ilevel,NIRtot,m%rtuold(ind,:,ind_leaf(i)),scale_Np)
+              endif
+              tau = nH(i) * Zsolar(i) * (1d0-xion(r%ixHII,i)) * unit_tau * kIR
+              if(present(colmin))then
+                 ! Smallest optical depth of the cell and its face neighbours
+                 if(r%rt_use_vaytet_opacities)then
+                    tau = min(tau, colmin(ind,ind_leaf(i))*unit_tau)
+                 else
+                    tau = min(tau, colmin(ind,ind_leaf(i))*unit_tau*kIR)
+                 endif
+              endif
+              f_trap = 0d0
+              if(tau .gt. 0d0) f_trap = min(max(exp(-1d0/tau),0d0),1d0)
+              ! Streaming photons, trapped energy, and total energy
+              m%rtuold(ind,1,ind_leaf(i)) = max(smallNp,(1d0-f_trap)*NIRtot)
+              m%rtuold(ind,2:1+ndim,ind_leaf(i)) = m%rtuold(ind,2:1+ndim,ind_leaf(i))*(1d0-f_trap)
+              EIR_trapped = max(0d0,NIRtot-m%rtuold(ind,1,ind_leaf(i)))*Np2Ep
+              m%uold(ind,5,ind_leaf(i)) = m%uold(ind,5,ind_leaf(i)) &
+                   & - m%uold(ind,r%iIRtrapVar,ind_leaf(i)) + EIR_trapped
+              m%uold(ind,r%iIRtrapVar,ind_leaf(i)) = EIR_trapped
+           end do
+        endif
+#endif
 #endif
      end do
      ! End loop over grid
@@ -528,5 +600,142 @@ subroutine cooling_fine(r,g,m,c,tables,ilevel)
 #endif
 
 end subroutine cooling_fine
+#ifdef DO_RT
+!###########################################################
+!###########################################################
+!###########################################################
+!###########################################################
+function ir_trap_kappa(r,ilevel,NIRtot,rtu,scale_Np)
+  ! IR opacity of the trapping optical depth without the opacity table [cm2/g]:
+  ! kappaSc(1), scaled with the radiation temperature if is_kIR_T, as in the
+  ! thermochemistry (neq_cooling_module); NIRtot is the IR photon density and
+  ! rtu the RT variables of the cell, in code units
+  use amr_parameters, only: ndim
+  use rt_parameters, only: nrtgrp, smallnp
+  use amr_commons, only: run_t
+  use constants, only: a_r, eV2erg
+  implicit none
+  type(run_t)::r
+  integer::ilevel
+  real(kind=8)::NIRtot,scale_Np
+  real(kind=8),dimension(:)::rtu
+  real(kind=8)::ir_trap_kappa
+  real(kind=8)::E_rad,TR,kAbs_IR
+  integer::ig
+  ir_trap_kappa = r%kappaSc(1)
+  if(r%is_kIR_T)then
+     E_rad = r%group_egy(1)*eV2erg*NIRtot*scale_Np
+     TR = max(0d0,(E_rad*r%rt_c_fraction(ilevel)/a_r)**0.25d0)
+     kAbs_IR = r%kappaAbs(1)*(TR/10d0)**2
+     do ig=2,nrtgrp
+        E_rad = E_rad + r%kappaAbs(ig)/kAbs_IR*r%group_egy(ig)*eV2erg &
+             & *max(rtu(1+(ig-1)*(ndim+1)),smallnp)*scale_Np
+     end do
+     TR = max(0d0,(E_rad*r%rt_c_fraction(ilevel)/a_r)**0.25d0)
+     ir_trap_kappa = r%kappaSc(1)*(TR/10d0)**2*exp(-TR/1d3)
+  endif
+end function ir_trap_kappa
+!###########################################################
+!###########################################################
+!###########################################################
+!###########################################################
+subroutine ir_trap_nbor_column(s,ilevel,colmin)
+  ! IR trapping with rt_min_tau_nbor_IRtrap: for each leaf cell of level
+  ! ilevel, the smallest rho Z (1-xHII) of its 2 ndim face neighbours, times
+  ! their Rosseland mean with the opacity table (rho in code units). A
+  ! neighbour is the cell of the same level, or the coarser cell that holds
+  ! it. Computed before the thermochemistry of the level, in a cache pass of
+  ! its own: every rank sees the same states.
+  use amr_parameters, only: ndim, twondim, twotondim
+  use hydro_parameters, only: nener
+  use boundaries, only: init_bound_refine
+  use cache
+  use cache_commons, only: msg_large_realdp
+  use cooling_module, only: T2_min_fix
+  use marshal, only: pack_fetch_refine, unpack_fetch_refine
+  use nbors_utils
+  use ramses_commons, only: ramses_t
+  use ir_opacity_module, only: ir_rosseland_opacity
+  implicit none
+  type(ramses_t)::s
+  integer::ilevel
+  real(kind=8),dimension(:,:),allocatable::colmin
+  !-------------------------------------------------------------------
+  integer::ind,igrid,inbor,idim,igridp,icellp,irad
+  integer,dimension(1:3,1:8),save::iii=reshape(&
+       & (/0,0,0,1,0,0,0,1,0,1,1,0,0,0,1,1,0,1,0,1,1,1,1,1/),(/3,8/))
+  integer,dimension(1:3,1:6),save::shift=reshape(&
+       & (/-1,0,0,1,0,0,0,-1,0,0,1,0,0,0,-1,0,0,1/),(/3,6/))
+  integer(kind=8),dimension(0:ndim)::hash_key,hash_nbor
+  type(msg_large_realdp)::dummy_large_realdp
+  real(kind=8)::scale_nH,scale_T2,scale_l,scale_d,scale_t,scale_v
+  real(kind=8)::rho,col,eint,TgasK
+
+  associate(r=>s%r,g=>s%g,m=>s%m,mdl=>s%mdl)
+
+  allocate(colmin(1:twotondim,m%head(ilevel):m%tail(ilevel)))
+  colmin=huge(1d0)
+  call units(r,g,scale_l,scale_t,scale_d,scale_v,scale_nH,scale_T2)
+
+  call open_cache(mdl, m, pack_size=storage_size(dummy_large_realdp)/32, &
+       pack=pack_fetch_refine, unpack=unpack_fetch_refine, bound=init_bound_refine)
+
+  hash_key(0)=ilevel+1
+  do igrid=m%head(ilevel),m%tail(ilevel)
+     do ind=1,twotondim
+        if(m%grid(igrid)%refined(ind))cycle
+        ! Key of the cell, as the key of an oct of level ilevel+1
+        hash_key(1:ndim)=2*m%grid(igrid)%ckey(1:ndim)+iii(1:ndim,ind)
+        do inbor=1,twondim
+           hash_nbor(0)=hash_key(0)
+           do idim=1,ndim
+              hash_nbor(idim)=hash_key(idim)+shift(idim,inbor)
+              if(r%periodic(idim))then
+                 if(hash_nbor(idim)< m%box_ckey_min(idim,ilevel+1))hash_nbor(idim)=m%box_ckey_max(idim,ilevel+1)-1
+                 if(hash_nbor(idim)>=m%box_ckey_max(idim,ilevel+1))hash_nbor(idim)=m%box_ckey_min(idim,ilevel+1)
+              endif
+           enddo
+           ! Neighbour cell of the same level, else the coarser cell that holds it
+           call get_parent_cell(s,hash_nbor,igridp,icellp,flush_cache=.false.,fetch_cache=.true.,lock=.true.)
+           if(igridp==0)then
+              hash_nbor(0)=hash_nbor(0)-1
+              hash_nbor(1:ndim)=hash_nbor(1:ndim)/2
+              call get_parent_cell(s,hash_nbor,igridp,icellp,flush_cache=.false.,fetch_cache=.true.,lock=.true.)
+           endif
+           if(igridp==0)cycle
+           rho=max(m%uold(icellp,1,igridp),r%smallr)
+           col=rho*(1d0-m%uold(icellp,r%iIons-1+r%ixHII,igridp)/rho)
+           if(r%metal)then
+              col=col*m%uold(icellp,r%imetal,igridp)/rho/0.02d0
+           else
+              col=col*r%z_ave
+           endif
+           if(r%rt_use_vaytet_opacities)then
+              eint=m%uold(icellp,5,igridp)-0.5d0*sum(m%uold(icellp,2:4,igridp)**2)/rho
+#if NENER>0
+              do irad=1,nener
+                 eint=eint-m%uold(icellp,5+irad,igridp)
+              end do
+#endif
+#ifdef MHD
+              do idim=1,3
+                 eint=eint-0.125d0*(m%bold(icellp,idim,igridp)+m%bold(icellp,idim+3,igridp))**2
+              end do
+#endif
+              TgasK=max(eint*(r%gamma-1.0d0)*scale_T2/rho,T2_min_fix)*r%mu_mol
+              col=col*ir_rosseland_opacity(rho*scale_d,TgasK)
+           endif
+           colmin(ind,igrid)=min(colmin(ind,igrid),col)
+           call unlock_cache(m,igridp)
+        end do
+     end do
+  end do
+
+  call close_cache(mdl)
+
+  end associate
+
+end subroutine ir_trap_nbor_column
+#endif
 
 end module cooling_fine_module

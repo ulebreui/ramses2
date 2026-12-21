@@ -57,8 +57,11 @@ tracks) goes in `$PORT_INPUT_DIRS`.
 | `cloud-ic-units` | `INIT=CLOUD` input check: compile-time units | 3D, `UNITS=COEUR` | runs |
 | `ir-opacities` | grey IR opacities from the Vaytet et al. (2013) table, with the thermochemistry of RAMSES-PL; controls with metal cooling and atomic μ; density above the table; input checks | 1D, RT, 1 group | runs |
 | `h2-collisions` | H2 collisional dissociation, three-body formation and line cooling, on and off (`neq_H2_collisions`) | 1D, H2 | runs |
-| `neq-options-rtz` | input checks: the options of the CPU thermochemistry stop a `DO_RTZ` build | 1D, RT, RTZ | runs |
-| `ir-trapping` | IR trapping with the optical depth of the neighbours | 1D, RT, 1 group | MISSING |
+| `neq-options-rtz` | input checks: the options of the CPU thermochemistry and IR trapping stop a `DO_RTZ` build | 1D, RT, RTZ | runs |
+| `ir-trapping` | IR trapping with the optical depth of the neighbours, as RAMSES-PL; own optical depth, opacities without the table, AMR, a thick box relaxing with trapped photons; input checks | 1D, RT, 1 group, `NENER=1` | runs |
+| `ir-trapping-3d` | IR trapping with the optical depth of the 6 neighbours, on two processes | 3D, RT, 1 group, `NENER=1` | runs |
+| `ir-trapping-checks` | input check: IR trapping without non-thermal energy | 1D, RT, 1 group | runs |
+| `ir-trapping-cr` | input check: IR trapping with cosmic rays | 1D, MHD, CR, RT | runs |
 | `iso-jeans` | Jeans refinement with an isothermal sound speed | 1D, gravity | MISSING |
 | `sync-subcycle` | synchronised RT subcycling | 1D, RT, 1 group | MISSING |
 | `adaptive-c` | adaptive reduced speed of light | 1D, RT, 1 group | MISSING |
@@ -84,6 +87,11 @@ namelists and the checks of RAMSES-PL; they are adapted to RAMSES-2 with the fea
   single precision (about 1e-6), and quantities that the log prints in double precision (such as the mass
   conservation) are checked there.
 * **pi.** RAMSES-2 uses `acos(-1)`. The checks accept it and the truncated pi of RAMSES-PL.
+* **RT closure.** RAMSES-2 takes the Eddington tensor of the dimension of the run: P = N c² in 1D (photons along
+  the line), a planar closure in 2D, the Levermore (M1) closure in 3D. RAMSES-PL uses the Levermore closure in all
+  dimensions. Photon transport in 1D and 2D tests therefore differs (a block of photons spreads at c in 1D instead
+  of c/√3); the closures agree in 3D. The checks compare transported photons with RAMSES-PL within a tolerance
+  that says so.
 
 ## Files
 

@@ -37,6 +37,8 @@ We describe the meaning and default values of the namelist variables in each of 
 
 [IR opacities](./ir_opacities.md): Grey IR opacities from the Vaytet et al. (2013) table, and the thermochemistry options of RAMSES-PL.
 
+[IR trapping](./ir_trapping.md): IR photons trapped in optically thick cells, with the optical depth of the neighbours.
+
 [Cosmic ray parameters](./cr_params.md): Parameters controlling the cosmic ray two-moment (M1) solver.
 
 [Cosmic ray groups parameters](./cr_groups.md): Parameters controlling the per-group properties for cosmic ray multigroup transport.

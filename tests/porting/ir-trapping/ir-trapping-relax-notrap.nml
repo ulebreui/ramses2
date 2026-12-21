@@ -1,0 +1,80 @@
+! Porting test ir-trapping, case relax-notrap: the case relax without IR trapping, for comparison: with the
+! trapped photons in the thermochemistry, both evolve the same.
+&RUN_PARAMS
+hydro=.true.
+rt=.true.
+static_gas=.true.               ! no hydro update: only the thermochemistry changes the gas
+nstepmax=100000
+ncontrol=1000
+/
+
+&AMR_PARAMS
+levelmin=3                      ! 8 identical cells, periodic: no transport
+levelmax=3
+ngridmax=100
+boxlen=1.0
+/
+
+&INIT_PARAMS
+nregion=1
+region_type(1)='square'
+x_center=0.5
+length_x=10.
+d_region=1.0
+p_region=2.3413989798d-10             ! T/mu = 10 K
+rt_nregion=1
+rt_region_type(1)='square'
+rt_reg_x_center=0.5
+rt_reg_length_x=10.
+rt_reg_group=1
+rt_n_region=6.1199104998d+08     ! IR photons per cm3: a T_rad^4 / (rt_c_fraction group_egy)
+/
+
+&OUTPUT_PARAMS
+tout=0.05,0.1,0.2,0.3,0.5,0.7,1.,1.5,2.,3.,5.,10.,20.
+nlanding=5                      ! a step is 8 time units
+/
+
+&HYDRO_PARAMS
+gamma=1.6666666666666667
+/
+
+&UNITS_PARAMS
+units_density=7.861945d-14
+units_time=1.100000d+06
+units_length=2.072870d+15
+/
+
+&COOLING_PARAMS
+cooling=.true.                  ! with rt: non-equilibrium chemistry (neq_chem)
+z_ave=1.
+X_H=1d0
+Y_He=0d0
+isHe=.false.
+mu_mol=2.31                     ! the opacities are looked up at T/mu * mu_mol
+is_mu_H2=.true.                 ! mu -> 2.33 below T/mu = 1000 K (with is_kIR_T on RAMSES-PL)
+neq_metal_cooling=.false.       ! no metal cooling, as on RAMSES-PL
+eos_T2=0.                       ! no polytrope temperature subtracted before the thermochemistry
+/
+
+&RT_PARAMS
+rt_advect=.true.
+rt_c_fraction=1d-3
+rt_smooth=.true.
+rt_otsa=.true.
+rt_isIR=.true.
+is_kIR_T=.true.
+rt_use_vaytet_opacities=.true.
+rt_isIRtrap=.false.
+/
+
+&RT_GROUPS
+group_L0=0.01
+group_L1=0.0
+kappaAbs=0.001
+kappaSc=0.001
+group_csn(1,:)=0.
+group_cse(1,:)=0.
+group_egy=0.1                   ! IR photon energy [eV]
+spec2group=1
+/

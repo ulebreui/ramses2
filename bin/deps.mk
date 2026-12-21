@@ -280,6 +280,7 @@ endif
 
 ifeq ($(DO_RT),1)
 clump_merger.o: constants.o rt_parameters.o
+cooling_fine.o: amr_commons.o amr_parameters.o boundaries.o cache.o cache_commons.o constants.o cooling_module.o hydro_parameters.o ir_opacity_module.o marshal.o nbors_utils.o ramses_commons.o rt_parameters.o
 endif
 
 ifeq ($(DO_RTZ),0)
