@@ -515,6 +515,15 @@ SUBROUTINE comp_table_rates(r, tables, iT)
        (tables%tbl_cr_H2H2%primes(iT) - tables%tbl_cr_H2H2%rates(iT)) &
        / (0.0001*T) * T * log(10d0) ! last two terms for log-log
 
+  ! Without H2 collisional dissociation, three-body formation and cooling:
+  if(.not. r%neq_H2_collisions) then
+     tables%tbl_Beta_H2HI%rates(iT) = 0d0 ; tables%tbl_Beta_H2HI%primes(iT) = 0d0
+     tables%tbl_Beta_H2H2%rates(iT) = 0d0 ; tables%tbl_Beta_H2H2%primes(iT) = 0d0
+     tables%tbl_Beta_H3B%rates(iT)  = 0d0 ; tables%tbl_Beta_H3B%primes(iT)  = 0d0
+     tables%tbl_cr_H2HI%rates(iT)   = 0d0 ; tables%tbl_cr_H2HI%primes(iT)   = 0d0
+     tables%tbl_cr_H2H2%rates(iT)   = 0d0 ; tables%tbl_cr_H2H2%primes(iT)   = 0d0
+  endif
+
   ! END H2 STUFF ----------------------------------------------------------
 
 END SUBROUTINE comp_table_rates

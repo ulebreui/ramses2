@@ -39,6 +39,7 @@ end subroutine r_init_time
   use init_neq_chem_module, only: init_neq_chem
   use SED_module, only: sed_table_t, init_SED_table
   use constants, only: omegaR_h2
+  use ir_opacity_module, only: load_ir_opacities
   implicit none
   type(mdl_t)::mdl
   type(run_t)::r
@@ -50,6 +51,7 @@ end subroutine r_init_time
 
   ! Local variables
   integer::i
+  logical::ok
 
   if(r%nrestart==0.and.r%filetype.NE.'ramses')then
      if(r%cosmo)then
@@ -115,6 +117,12 @@ end subroutine r_init_time
      call init_neq_chem(r,g,tables)
   else if(r%rt) then
      call update_rt_c(r, g, tables)
+  endif
+
+  ! Read the IR opacity table (needs neq_chem, checked in read_rt_params)
+  if(r%rt_use_vaytet_opacities)then
+     call load_ir_opacities(r%rt_opacity_file,g%myid==1,ok)
+     if(.not.ok)call mdl_abort(mdl)
   endif
 
   ! Initialize stellar spectral energy distribution table

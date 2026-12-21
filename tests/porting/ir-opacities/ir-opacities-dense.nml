@@ -1,0 +1,81 @@
+! Porting test ir-opacities, case dense: uniform static gas at T/mu = 400 K and rho = 1e6 g/cm3, above the top of
+! the table (8.5e5 g/cm3), with an IR field at T_rad = 300 K. The gas thermal energy is 1e16 times the radiation
+! energy: the IR energy relaxes to c a T^4 / c_red at the rate kappa_P Z rho c_red, with the Planck mean
+! extrapolated from the last two density rows (RAMSES-PL read past the table there).
+! Units: density 1e6 g/cm3, time 3.201328d-14 s (one relaxation time), length 0.1 c_red x time.
+&RUN_PARAMS
+hydro=.true.
+rt=.true.
+static_gas=.true.               ! no hydro update: only the thermochemistry changes the gas
+nstepmax=100000
+ncontrol=1000
+/
+
+&AMR_PARAMS
+levelmin=3                      ! 8 identical cells, periodic: no transport
+levelmax=3
+ngridmax=100
+boxlen=1.0
+/
+
+&INIT_PARAMS
+nregion=1
+region_type(1)='square'
+x_center=0.5
+length_x=10.
+d_region=1.0
+p_region=3.7004350196d-03             ! T/mu = 400 K
+rt_nregion=1
+rt_region_type(1)='square'
+rt_reg_x_center=0.5
+rt_reg_length_x=10.
+rt_reg_group=1
+rt_n_region=3.8249440623d+11     ! IR photons per cm3: a T_rad^4 / (rt_c_fraction group_egy)
+/
+
+&OUTPUT_PARAMS
+tout=0.05,0.1,0.2,0.3,0.5,0.7,1.,1.5,2.,3.,5.,10.,20.
+/
+
+&HYDRO_PARAMS
+gamma=1.6666666666666667
+/
+
+&UNITS_PARAMS
+units_density=1.000000d+06
+units_time=3.201328d-14
+units_length=9.597340d-08
+/
+
+&COOLING_PARAMS
+cooling=.true.                  ! with rt: non-equilibrium chemistry (neq_chem)
+z_ave=1.
+X_H=1d0
+Y_He=0d0
+isHe=.false.
+mu_mol=2.31                     ! the opacities are looked up at T/mu * mu_mol
+is_mu_H2=.true.                 ! mu -> 2.33 below T/mu = 1000 K (with is_kIR_T on RAMSES-PL)
+neq_metal_cooling=.false.       ! no metal cooling, as on RAMSES-PL
+eos_T2=0.                       ! no polytrope temperature subtracted before the thermochemistry
+/
+
+&RT_PARAMS
+rt_advect=.true.
+rt_c_fraction=1d-3
+rt_smooth=.true.
+rt_otsa=.true.
+rt_isIR=.true.
+is_kIR_T=.true.
+rt_use_vaytet_opacities=.true.
+/
+
+&RT_GROUPS
+group_L0=0.01
+group_L1=0.0
+kappaAbs=0.001
+kappaSc=0.001
+group_csn(1,:)=0.
+group_cse(1,:)=0.
+group_egy=0.1                   ! IR photon energy [eV]
+spec2group=1
+/

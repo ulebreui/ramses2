@@ -478,6 +478,9 @@ subroutine m_read_params(pst)
   logical::isH2=.false.           !                 H2 tracked (via xHI)?
   real(kind=8)::neq_Tconst=-1         !             Const T in neq chemistry?
   logical::neq_coupled=.false.    !  Coupled chemistry and photon update?
+  logical::is_mu_H2=.false.       !    mu tends to 2.33 (H2) at low T/mu?
+  logical::neq_metal_cooling=.true.  !     Metal cooling in neq chemistry?
+  logical::neq_H2_collisions=.true.  ! H2 collisional rates and cooling?
   real(kind=8) ::mu_mol=1.2195d0  ! Mean molecular weight (std ISM value)
   real(kind=8) ::X_H=0.7600d0     !                Hydrogen mass fraction
   real(kind=8) ::Y_He=0.2400d0    !                  Helium mass fraction
@@ -771,6 +774,7 @@ subroutine m_read_params(pst)
        & ,a_spec,self_shielding,z_ave,z_reion,T2max,cooling_ism &
        & ,cooling_uvb_delta &
        & ,isHe, isH2, is_init_xion, neq_Tconst, upload_equilibrium_x, neq_coupled &
+       & ,is_mu_H2, neq_metal_cooling, neq_H2_collisions &
        & ,rtz_cooling, rtz_equilibrium_test, rtz_include_collisional_ionization &
        & ,rtz_include_photoionization, rtz_include_cosmic_ray_ionization &
        & ,rtz_include_charge_exchange, rtz_include_dust_recombination, rtz_UV_background_G0 &
@@ -1289,6 +1293,17 @@ subroutine m_read_params(pst)
   !--------------------------------------------------
   if(cooling.and.neq_chem.and..not.rt)then
      write(*,*)'Error: neq_chem without rt needs cooling=.false.'
+     nml_ok=.false.
+  endif
+#if defined(_CUDA) || defined(_METAL) || defined(DO_RTZ)
+  ! Options of the CPU solver of neq_cooling_module only
+  if(is_mu_H2.or..not.neq_metal_cooling.or..not.neq_H2_collisions)then
+     write(*,*)'Error: is_mu_H2, neq_metal_cooling and neq_H2_collisions need a CPU build without DO_RTZ'
+     nml_ok=.false.
+  endif
+#endif
+  if(neq_coupled.and..not.neq_metal_cooling)then
+     write(*,*)'Error: neq_metal_cooling=.false. is not supported with neq_coupled'
      nml_ok=.false.
   endif
 
@@ -2245,6 +2260,9 @@ subroutine m_read_params(pst)
   if(neq_Tconst .ge. 0d0) s%r%neq_isTconst=.true.
   s%r%upload_equilibrium_x = upload_equilibrium_x
   s%r%neq_coupled=neq_coupled
+  s%r%is_mu_H2=is_mu_H2
+  s%r%neq_metal_cooling=neq_metal_cooling
+  s%r%neq_H2_collisions=neq_H2_collisions
 
   s%r%rtz_cooling=rtz_cooling
   s%r%rtz_equilibrium_test=rtz_equilibrium_test

@@ -1,0 +1,52 @@
+! Porting test h2-collisions, case cooling-off: uniform static molecular gas, nH = 1e10 cm-3, T = 3000 K,
+! without H2 collisional processes (neq_H2_collisions=.false., as RAMSES-PL).
+! Units: time 10 s (about the H2 cooling time), length c_s x time.
+&RUN_PARAMS
+hydro=.true.
+static_gas=.true.               ! no hydro update: only the chemistry changes the gas
+nstepmax=100000
+ncontrol=1000
+/
+
+&AMR_PARAMS
+levelmin=3                      ! 8 identical cells, periodic
+levelmax=3
+ngridmax=100
+boxlen=1.0
+/
+
+&INIT_PARAMS
+nregion=1
+region_type(1)='square'
+x_center=0.5
+length_x=10.
+d_region=1.0                    ! nH = 1e10 cm-3
+p_region=0.6                    ! T/mu = 1500 K: T = 3000 K (units: c_s = 1)
+var_region(1,1)=1d-3            ! xHI: molecular gas, xH2 = (1 - xHI - xHII)/2 = 0.4995
+var_region(1,2)=1d-12           ! xHII
+/
+
+&OUTPUT_PARAMS
+tout=0.25,0.5,0.75,1.,1.5,2.,3.,4.,5.,7.,10.,15.,20.
+/
+
+&HYDRO_PARAMS
+gamma=1.6666666666666667
+/
+
+&UNITS_PARAMS
+units_density=1.6605390d-14
+units_time=1.000000d+01
+units_length=4.559184d+06
+/
+
+&COOLING_PARAMS
+neq_chem=.true.
+X_H=1d0
+Y_He=0d0
+isHe=.false.
+isH2=.true.
+is_init_xion=.false.            ! keep the fractions of var_region
+eos_T2=0.                       ! no polytrope temperature subtracted (z_ave=0: no dust, no metals)
+neq_H2_collisions=.false.         ! as RAMSES-PL
+/

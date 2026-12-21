@@ -35,14 +35,16 @@ For each test, `run.py`
    of `FAILS:`, which must stop (checks of the input; `check.py` looks for the error message in its `run.log`). 1D runs use at least
    two processes: a serial 1D run prints the cells instead of writing outputs. The files of `INPUTS:` are linked in,
    found in the test folder, this folder, the RAMSES-2 root, its parent or the folders of `$PORT_INPUT_DIRS` (colon
-   separated). A file `<namelist stem>.<name>` of the test folder is copied in as `<name>` (e.g. `ic_sink`);
+   separated); a name may hold a path, such as `rt/vaytet_grey_opacities3D.bin` (linked in as
+   `vaytet_grey_opacities3D.bin`). A file `<namelist stem>.<name>` of the test folder is copied in as `<name>`
+   (e.g. `ic_sink`);
 4. runs `check.py`, which prints one line per check and `PASSED` or `FAILED` (log `check.log`).
 
 The exit status is 1 if a test FAILED (or, with `--strict`, is MISSING). Options: `--make-args "NVECTOR=64"`,
 `--mpirun`, `--mpirun-args`, `--timeout` (seconds per run), `--compiler INTEL`, `--mpif90`, `--ramses`.
 
-Inputs: `vaytet_grey_opacities3D.bin` (IR opacity table) and `Hosokawa_track.dat` (protostellar tracks), in
-`$PORT_INPUT_DIRS`.
+Inputs: the IR opacity table is `rt/vaytet_grey_opacities3D.bin` of RAMSES-2; `Hosokawa_track.dat` (protostellar
+tracks) goes in `$PORT_INPUT_DIRS`.
 
 ## Tests
 
@@ -53,7 +55,9 @@ Inputs: `vaytet_grey_opacities3D.bin` (IR opacity table) and `Hosokawa_track.dat
 | `cloud-ic` | collapsing cloud with an m = 2 perturbation (`INIT=CLOUD`); second run: tilted rotation axis, turbulence; input check (`cont`) | 3D | runs |
 | `cloud-ic-mhd` | `INIT=CLOUD` in an MHD build: no field; input check (`ff_act`) | 3D, MHD | runs |
 | `cloud-ic-units` | `INIT=CLOUD` input check: compile-time units | 3D, `UNITS=COEUR` | runs |
-| `ir-opacities` | grey IR opacities from the Vaytet et al. (2013) table | 1D, RT, 1 group | MISSING |
+| `ir-opacities` | grey IR opacities from the Vaytet et al. (2013) table, with the thermochemistry of RAMSES-PL; controls with metal cooling and atomic μ; density above the table; input checks | 1D, RT, 1 group | runs |
+| `h2-collisions` | H2 collisional dissociation, three-body formation and line cooling, on and off (`neq_H2_collisions`) | 1D, H2 | runs |
+| `neq-options-rtz` | input checks: the options of the CPU thermochemistry stop a `DO_RTZ` build | 1D, RT, RTZ | runs |
 | `ir-trapping` | IR trapping with the optical depth of the neighbours | 1D, RT, 1 group | MISSING |
 | `iso-jeans` | Jeans refinement with an isothermal sound speed | 1D, gravity | MISSING |
 | `sync-subcycle` | synchronised RT subcycling | 1D, RT, 1 group | MISSING |

@@ -11,7 +11,7 @@ The namelist block `&COOLING_PARAMS` is used to specify parameters controlling g
 | `eos_nH`            | `real`     | 1d50    | Characteristic density (in units of [H/cc]) used in the polytropic EoS. |
 | `eos_T2`            | `real`     | 10      | Temperature (T/mu in units of [K]) of the isothermal EoS or temperature of the polytropic EoS at the characteristic density. |
 | `eos_index`         | `real`     | 1       | Power law density dependance of the polytropic EoS. `eos_index=1` is equivalent to the isothermal case `eos_type=1`. |
-| `mu_mol`            | `real`     | 1.2195  | Mean molecular weight of the gas. Used only if `cooling_ism=.true.`. |
+| `mu_mol`            | `real`     | 1.2195  | Mean molecular weight of the gas. Used by `cooling_ism=.true.`, by the Jeans refinement with `iso_jeans` and by the tabulated IR opacities (`rt_use_vaytet_opacities`, temperature T/μ × `mu_mol`). |
 | `X_H`               | `real`     | 0.76    | Hydrogen mass fraction. |
 | `Y_He`              | `real`     | 0.24    | Helium mass fraction. Try and use `X_H + Y_He = 1`. |
 | `haardt_madau`      | `logical`  | .false. | Turn on or off the default UV background model in the code. With `neq_chem=.true.`, the Haardt & Madau (2012) rates from `./data/HM12` are used, switched on below `z_reion`; they are ignored in `DO_RT` and `DO_RTZ` builds (RTZ has `rtz_include_HM12_UVB`). |
@@ -27,6 +27,9 @@ The namelist block `&COOLING_PARAMS` is used to specify parameters controlling g
 | `cooling_uvb_delta` | `real`     | 0.05    | Redshift spacing $\Delta z$ for the UV background interpolation table. |
 | `isHe`              | `logical`  |`.false.`| Turn on or off non-equilibrium chemistry for Helium. |
 | `isH2`              | `logical`  |`.false.`| Turn on or off non-equilibrium chemistry for H2 molecule. |
+| `is_mu_H2`          | `logical`  |`.false.`| In non-equilibrium chemistry, let the mean molecular weight tend to 2.33 (molecular gas) at low temperature: μ + exp(−(T/μ / 1000 K)²) (2.33 − μ). Not for CUDA, Metal or `DO_RTZ` builds. |
+| `neq_metal_cooling` | `logical`  |`.true.` | Metal cooling in non-equilibrium chemistry. `.false.` removes it (as RAMSES-PL); not with `neq_coupled`, nor in CUDA, Metal or `DO_RTZ` builds. |
+| `neq_H2_collisions` | `logical`  |`.true.` | H2 collisional dissociation (by HI and H2), three-body H2 formation and H2 line cooling in non-equilibrium chemistry. `.false.` removes them (as RAMSES-PL); not in CUDA, Metal or `DO_RTZ` builds. |
 | `neq_coupled`       | `logical`  |`.false.`| Update the temperature, all ionization fractions and the photon densities of a cell together, with an implicit Rosenbrock integrator (ROS3), when one split sub-step over the whole time step, with ten times tighter temperature and fraction limits, is not accepted. Acts with `rt_advect` in non-equilibrium chemistry; with `rt_otsa`, cells that hold and receive almost no ionizing photons keep the split update, and so does any run with IR groups, `is_kIR_T`, `rt_T_rad`, photoelectric heating or `rt_isoPress`. |
 | `rtz_cooling`       | `logical`  |`.false.`| Turn on or off the RTZ non-equilibrium multi-element cooling and chemistry solver (`DO_RTZ`). |
 | `rtz_equilibrium_test` | `integer` | -1    | Equilibrium test mode for RTZ chemistry. |

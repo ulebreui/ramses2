@@ -78,6 +78,12 @@ def defines(values):
                 out[key] = int(values[key])
         except ValueError:                          # NION computed from the RTZ species: assume set
             out[key] = 1
+    if out.get('HYDRO'):                            # NVAR = NHYDRO + NENER + NPSCAL + NMETAL + NION
+        try:
+            nener = int(values.get('NENER', '0')) + (int(values.get('NCRGRP', '1')) if out.get('DO_CR') else 0)
+            out['NVAR'] = 5 + nener + sum(int(values.get(k, '0')) for k in ('NPSCAL', 'NMETAL', 'NION'))
+        except ValueError:                          # NION computed from the RTZ species: assume one
+            out['NVAR'] = 6
     if values.get('MPI') != '1':
         out['WITHOUTMPI'] = 1
     return out

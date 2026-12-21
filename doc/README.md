@@ -35,6 +35,8 @@ We describe the meaning and default values of the namelist variables in each of 
 
 [Radiation groups parameters](./rt_groups.md): Parameters controlling the radiation energy groups for the M1 solver.
 
+[IR opacities](./ir_opacities.md): Grey IR opacities from the Vaytet et al. (2013) table, and the thermochemistry options of RAMSES-PL.
+
 [Cosmic ray parameters](./cr_params.md): Parameters controlling the cosmic ray two-moment (M1) solver.
 
 [Cosmic ray groups parameters](./cr_groups.md): Parameters controlling the per-group properties for cosmic ray multigroup transport.

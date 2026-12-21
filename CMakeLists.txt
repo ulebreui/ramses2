@@ -475,6 +475,7 @@ set(fortran_files
   cooling/cooling_module.f90
   cooling/cooling_module_ism.f90
   cooling/coolrates_module.f90
+  rt/ir_opacity_module.f90
   cooling/collisional_ionization_module.f90
   cooling/recombination_module.f90
   cooling/cosmic_ray_ionization_module.f90

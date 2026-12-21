@@ -11,6 +11,7 @@ module neq_cooling_module
   use rt_parameters
   use coolrates_module
   use constants
+  use ir_opacity_module, only: ir_planck_opacity, ir_rosseland_opacity
   implicit none
 
   private   ! default
@@ -466,9 +467,16 @@ contains
        if(r%rt_T_rad) then      ! Use radiation temperature for everything
           dT2 = TR/mu ;   TK = TR
        endif
+       if(r%rt_use_vaytet_opacities) then
+          ! Tabulated Planck and Rosseland means at the gas density and
+          ! temperature, with the fixed mean molecular weight mu_mol:
+          kAbs_loc(iIR) = ir_planck_opacity(rho, T2(icell)*r%mu_mol)
+          kSc_loc(iIR)  = ir_rosseland_opacity(rho, T2(icell)*r%mu_mol)
+       else
                  ! Set the IR opacities according to the rad. temperature:
-       kAbs_loc(iIR) = r%kappaAbs(iIR) * (TR/10d0)**2 * exp(-TR/1d3)
-       kSc_loc(iIR)  = r%kappaSc(iIR)  * (TR/10d0)**2 * exp(-TR/1d3)
+          kAbs_loc(iIR) = r%kappaAbs(iIR) * (TR/10d0)**2 * exp(-TR/1d3)
+          kSc_loc(iIR)  = r%kappaSc(iIR)  * (TR/10d0)**2 * exp(-TR/1d3)
+       endif
     endif ! if(is_kIR_T)
                          ! Set dust absorption and scattering rates [s-1]:
     dustAbs(:) =kAbs_loc(:) *rho*Zsolar(icell)*f_dust*rt_c_cgs
@@ -661,7 +669,7 @@ contains
        Crate = compCoolrate(r,tables,TK,ne,nN,nI,dCdT2)          ! Cooling
        dCdT2 = dCdT2 * mu                            ! dC/dT2 = mu * dC/dT
        metal_tot=0d0 ; metal_prime=0d0                     ! Metal cooling
-       if(Zsolar(icell) .gt. 0d0) &
+       if(Zsolar(icell) .gt. 0d0 .and. r%neq_metal_cooling) &
             call neq_cmp_metals(tables, T2(icell), nH(icell), mu,        &
             &                  metal_tot, metal_prime)
        X_nHkb = r%X_H/(1.5 * nH(icell) * kB)        ! Multiplication factor

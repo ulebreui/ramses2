@@ -383,6 +383,8 @@ module amr_commons
      logical::neq_isTconst=.false.                    !             Constant rates activated?
      logical::upload_equilibrium_x=.false.          ! Enforce equilibrium xion when uploading
      logical::neq_coupled=.false.          ! Coupled update of neq chemistry and photons
+     logical::neq_metal_cooling=.true.     ! Metal cooling in neq chemistry
+     logical::neq_H2_collisions=.true.     ! H2 collisional dissociation, 3-body formation and cooling
 
      ! RTZ cooling parameters
      logical::rtz_cooling=.false.
@@ -593,8 +595,10 @@ module amr_commons
      logical::rt_T_rad=.false.             ! Use radiation temperature for everything        !
      logical::rt_isoPress=.false.          ! Use cE, not F, for rad. pressure                !
      real(kind=8)::rt_pressBoost=1d0           ! Boost on RT pressure                            !
-     logical::is_mu_H2=.false.
+     logical::is_mu_H2=.false.             ! mu tends to 2.33 (H2) below Tmu_dissoc          !
      real(kind=8)::Tmu_dissoc=1d3              ! Dissociation temperature [K]                    !
+     logical::rt_use_vaytet_opacities=.false. ! IR opacities from the Vaytet et al. 2013 table   !
+     character(LEN=flen)::rt_opacity_file='vaytet_grey_opacities3D.bin' ! IR opacity table file  !
      integer::iPEH_group=-1                ! Radiation group used for photo-electric heating !
      logical::cosmic_rays=.false.          ! Include cosmic ray ionisation                   !
      character(LEN=128)::sed_dir=''        ! Dir containing stellar energy distributions     !

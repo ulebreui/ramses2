@@ -24,7 +24,7 @@ subroutine m_read_rt_params(pst)
   ! Local variables
   !--------------------------------------------------
   character(LEN=flen)::infile
-  logical::nml_ok, rt_vsla=.false.
+  logical::nml_ok, rt_vsla=.false., file_ok
 
   !--------------------------------------------------
   ! RT namelist variables
@@ -51,6 +51,8 @@ subroutine m_read_rt_params(pst)
   logical::rt_isoPress=.false.         ! Use cE, not F, for rad. pressure                !
   real(kind=8)::rt_pressBoost=1d0          ! Boost on RT pressure                            !
   integer::iPEH_group=-1               ! Radiation group used for photo-electric heating !
+  logical::rt_use_vaytet_opacities=.false. ! IR opacities from the Vaytet et al. 2013 table !
+  character(LEN=flen)::rt_opacity_file='vaytet_grey_opacities3D.bin' ! IR opacity table     !
   !logical::rt_isDiffuseUVsrc=.false.  ! UV emission from low-density cells              !
   !real(kind=8)::rt_UVsrc_nHmax=-1d0       ! Density threshold for UV emission               !
   !logical::upload_equilibrium_x=.true.! Enforce equilibrium xion when uploading         !
@@ -107,7 +109,7 @@ subroutine m_read_rt_params(pst)
   !--------------------------------------------------
   namelist/rt_params/rt_advect, rt_otsa, rt_c_fraction, rt_nsubcycle     &
        & ,rt_smooth, rt_isIR, is_kIR_T, rt_T_rad, rt_isoPress            &
-       & ,rt_pressBoost, iPEH_group
+       & ,rt_pressBoost, iPEH_group, rt_use_vaytet_opacities, rt_opacity_file
   namelist/rt_sources/rt_star, rt_sink, rt_esc_frac                      &
        & ,rt_emission_stats ,rt_nsource, rt_source_type                  &
        & ,rt_src_x_center, rt_src_y_center, rt_src_z_center              &
@@ -247,6 +249,21 @@ subroutine m_read_rt_params(pst)
      write(*,*)'Error: is_kIR_T=.true. with nrtgrp>1 needs kappaAbs(1)>0'
      call mdl_abort(s%mdl)
   endif
+  if(rt_use_vaytet_opacities)then
+#if defined(_CUDA) || defined(_METAL) || defined(DO_RTZ)
+     write(*,*)'Error: rt_use_vaytet_opacities needs a CPU build without DO_RTZ'
+     call mdl_abort(s%mdl)
+#endif
+     if(.not.(s%r%neq_chem.and.rt_isIR.and.is_kIR_T))then
+        write(*,*)'Error: rt_use_vaytet_opacities=.true. needs neq_chem, rt_isIR and is_kIR_T'
+        call mdl_abort(s%mdl)
+     endif
+     INQUIRE(file=TRIM(rt_opacity_file),exist=file_ok)
+     if(.not.file_ok)then
+        write(*,*)'Error: IR opacity table '//TRIM(rt_opacity_file)//' not found (rt_opacity_file)'
+        call mdl_abort(s%mdl)
+     endif
+  endif
 
 #ifdef _CUDA
   !--------------------------------------------------
@@ -320,6 +337,8 @@ subroutine m_read_rt_params(pst)
   s%r%rt_isoPress=rt_isoPress
   s%r%rt_pressBoost=rt_pressBoost
   s%r%iPEH_group=iPEH_group
+  s%r%rt_use_vaytet_opacities=rt_use_vaytet_opacities
+  s%r%rt_opacity_file=rt_opacity_file
 
   s%r%rt_star=rt_star
   s%r%rt_sink=rt_sink

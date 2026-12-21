@@ -1,0 +1,53 @@
+! Porting test h2-collisions, case dissociation-on: atomic gas with xH2 = 1e-3 at a fixed T = 5000 K
+! (neq_Tconst), with H2 collisional dissociation, three-body formation and line cooling (RAMSES-2 default).
+! Units: time 2e5 s (about the dissociation time by HI), length c_s x time.
+&RUN_PARAMS
+hydro=.true.
+static_gas=.true.               ! no hydro update: only the chemistry changes the gas
+nstepmax=100000
+ncontrol=1000
+/
+
+&AMR_PARAMS
+levelmin=3                      ! 8 identical cells, periodic
+levelmax=3
+ngridmax=100
+boxlen=1.0
+/
+
+&INIT_PARAMS
+nregion=1
+region_type(1)='square'
+x_center=0.5
+length_x=10.
+d_region=1.0                    ! nH = 1e10 cm-3
+p_region=0.6                    ! T/mu = 1500 K (units: c_s = 1); the rates use neq_Tconst
+var_region(1,1)=0.998d0         ! xHI: atomic gas, xH2 = (1 - xHI - xHII)/2 = 1e-3
+var_region(1,2)=1d-12           ! xHII
+/
+
+&OUTPUT_PARAMS
+tout=0.1,0.2,0.3,0.5,0.7,1.,1.5,2.,2.5,3.,4.,5.,6.,8.,10.,15.,20.,30.
+/
+
+&HYDRO_PARAMS
+gamma=1.6666666666666667
+/
+
+&UNITS_PARAMS
+units_density=1.6605390d-14
+units_time=2.000000d+05
+units_length=9.118368d+10
+/
+
+&COOLING_PARAMS
+neq_chem=.true.
+X_H=1d0
+Y_He=0d0
+isHe=.false.
+isH2=.true.
+is_init_xion=.false.            ! keep the fractions of var_region
+eos_T2=0.                       ! no polytrope temperature subtracted (z_ave=0: no dust, no metals)
+neq_Tconst=5000.                ! rates at T = 5000. K, no temperature update
+neq_H2_collisions=.true.          ! RAMSES-2 default
+/

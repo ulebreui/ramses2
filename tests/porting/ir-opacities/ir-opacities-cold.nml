@@ -1,10 +1,12 @@
 ! Porting test ir-opacities, case cold: uniform static gas at T/mu = 10 K and an IR field at
 ! T_rad = 60 K exchange energy through the Planck mean of the Vaytet et al. (2013) table.
 ! Units: density 7.861945d-14 g/cm3, time 1.100000d+06 s (about one relaxation time), length = box.
+! RAMSES-2: neq chemistry without metal cooling, with the H2 transition of mu (is_mu_H2) and no polytrope
+! temperature (eos_T2=0), as the thermochemistry of RAMSES-PL; mu_mol plays the part of mu_gas.
 &RUN_PARAMS
 hydro=.true.
 rt=.true.
-static=.true.                   ! no hydro update: only the thermochemistry changes the gas
+static_gas=.true.               ! no hydro update: only the thermochemistry changes the gas
 nstepmax=100000
 ncontrol=1000
 /
@@ -23,11 +25,19 @@ x_center=0.5
 length_x=10.
 d_region=1.0
 p_region=9.2510875489d-05             ! T/mu = 10 K
+rt_nregion=1
+rt_region_type(1)='square'
+rt_reg_x_center=0.5
+rt_reg_length_x=10.
+rt_reg_group=1
+rt_n_region=6.1199104998d+08     ! IR photons per cm3: a T_rad^4 / (rt_c_fraction group_egy)
 /
 
 &OUTPUT_PARAMS
-noutput=13
-tout=0.05,0.1,0.2,0.3,0.5,0.7,1.,1.5,2.,3.,5.,10.,20.
+! Output times of the RAMSES-PL run (requested: 0.05,0.1,0.2,0.3,0.5,0.7,1.,1.5,2.,3.,5.,10.,20.),
+! reached exactly (nlanding) so that the outputs compare with its reference.npz:
+tout=0.0533327990296414,0.10333229811993,0.203331296300508,0.303330294481086,0.503328290842242,0.703326287203399,1.00332328174513,1.50331827264801,2.00331326355088,3.00330324535663,5.00328320896826,10.0032331179977,20.0031329360565
+nlanding=5
 /
 
 &HYDRO_PARAMS
@@ -41,38 +51,34 @@ units_length=3.297717d+12
 /
 
 &COOLING_PARAMS
-cooling=.true.
+cooling=.true.                  ! with rt: non-equilibrium chemistry (neq_chem)
 z_ave=1.
-mu_gas=2.31                     ! the opacities are looked up at T/mu * mu_gas
+X_H=1d0
+Y_He=0d0
+isHe=.false.
+mu_mol=2.31                     ! the opacities are looked up at T/mu * mu_mol
+is_mu_H2=.true.                 ! mu -> 2.33 below T/mu = 1000 K (with is_kIR_T on RAMSES-PL)
+neq_metal_cooling=.false.       ! no metal cooling, as on RAMSES-PL
+eos_T2=0.                       ! no polytrope temperature subtracted before the thermochemistry
 /
 
 &RT_PARAMS
-X=1d0
-Y=0d0
-rt_flux_scheme='glf'
-rt_courant_factor=0.8
+rt_advect=.true.
 rt_c_fraction=1d-3
 rt_smooth=.true.
 rt_otsa=.true.
 rt_isIR=.true.
-rt_isIRtrap=.false.
 is_kIR_T=.true.
 rt_use_vaytet_opacities=.true.
-rt_nregion=1
-rt_region_type(1)='square'
-rt_reg_x_center=0.5
-rt_reg_length_x=10.
-rt_reg_group=1
-rt_n_region=6.1199104998d+08     ! IR photons per cm3: a T_rad^4 / (rt_c_fraction group_egy)
 /
 
 &RT_GROUPS
-groupL0=0.01
-groupL1=0.0
+group_L0=0.01
+group_L1=0.0
 kappaAbs=0.001
 kappaSc=0.001
 group_csn(1,:)=0.
 group_cse(1,:)=0.
 group_egy=0.1                   ! IR photon energy [eV]
-spec2group=1,1,1
+spec2group=1
 /
